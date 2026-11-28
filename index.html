@@ -976,7 +976,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
-  h+=investCard()+healthCard();
+  h+=trackCard()+investCard()+healthCard();
   h+='<div class="card aibar"><p><b>📊 Monthly report</b><br><span class="sub">One page for the month: save as PDF or share on WhatsApp.</span></p><button class="ibtn" id="repOv">Open report</button></div>';
   if(sampleFn&&uncAll.length){
     const s=P.filter(t=>t.src==='default'&&t.type==='debit').reduce((a,t)=>a+t.amount,0);
@@ -1611,6 +1611,60 @@ function openManage(){const L=fileList();const lb=lastBatch();
 }
 function deleteTx(id){DEL.add(id);save('mm.del.v1',[...DEL]);TX=TX.filter(t=>t.id!==id);afterDataChange()}
 
+
+/* ---------- direction: fixed / essentials / extras / investments ---------- */
+const FIXED=['Rent & Housing','EMI & Loans','Bills & Utilities','Insurance','Parents & Family','Education','Household Help','Taxes'];
+const ESSEN=['Groceries','Transport & Fuel','Health & Fitness','Fees & Charges','Local Shops & Vendors'];
+const EXTRA=['Shopping','Food & Dining','Entertainment & Subscriptions','Travel','Personal Care','Gifts & Donations','Credit Card Bill'];
+const UNCLEAR=['Transfers to People','Other','Cash Withdrawal','Lent to Friends'];
+const kindOf=t=>t.cat==='Investments'?'inv':FIXED.includes(t.cat)?'fixed':ESSEN.includes(t.cat)?'ess':EXTRA.includes(t.cat)?'extra':'unclear';
+let extraLimit=load('mm.extraLimit');
+function cycleSums(m){const T=SC().filter(t=>pm(t)===m);const o={sal:0,fixed:0,ess:0,extra:0,unclear:0,inv:0,out:0,T};
+  for(const t of T){if(t.type==='credit'){if(t.cat==='Salary')o.sal+=t.amount;if(t.cat==='Investment Returns')o.out+=t.amount;continue}
+    if(t.cat==='Investments'){o.inv+=t.amount;continue}if(!isSpend(t))continue;o[kindOf(t)]+=t.amount-splitShare(t)}return o}
+function autoExtraLimit(){const F=fullMonths().slice(-3);if(!F.length)return null;const A=F.map(cycleSums).filter(x=>x.sal>0);if(!A.length)return null;
+  const v=Math.min(...A.map(x=>x.sal*0.95-x.fixed-x.ess-x.unclear*0.5-invGoal));return Math.max(5000,Math.round(v/1000)*1000)}
+function exLimit(){return extraLimit>0?extraLimit:(autoExtraLimit()||20000)}
+function missedSIPs(m){const B=cycBounds(m);const last=lastDataDate();const out=[];
+  for(const r of recurringAll()){if(r.type!=='debit'||r.t.cat!=='Investments')continue;
+    if(SC().some(t=>pm(t)===m&&t.type==='debit'&&t.mkey===r.t.mkey))continue;
+    let due=null;for(let d=new Date(B.s);d<=B.e;d=new Date(+d+864e5)){const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();if(d.getDate()===Math.min(r.day,dim)){due=d;break}}
+    if(due&&+last>=+due+3*864e5)out.push({r,due})}return out}
+function bigExtras(m,min=5000){return SC().filter(t=>pm(t)===m&&t.type==='debit'&&isSpend(t)&&kindOf(t)==='extra'&&t.cat!=='Credit Card Bill'&&t.amount-splitShare(t)>=min).sort((a,b)=>b.amount-a.amount)}
+function trackState(){const ms=allMonths();if(!ms.length)return null;const now=new Date();let m=cyc(now);if(!ms.includes(m))m=ms[ms.length-1];
+  const B=cycBounds(m);const S=cycleSums(m);const last=lastDataDate();const len=Math.round((+B.e-+B.s)/864e5)+1;const done=Math.min(len,Math.max(1,Math.round((Math.min(+last,+B.e)-+B.s)/864e5)+1));const frac=done/len;
+  const L=exLimit();const proj=frac>=0.25?S.extra/frac:null;const F=fullMonths().slice(-3).map(x=>({m:x,...cycleSums(x)}));
+  const avgSal=F.length?F.reduce((a,x)=>a+x.sal,0)/F.length:0;const sal=S.sal||avgSal;
+  const issues=[];
+  if(S.extra>L)issues.push({lv:'bad',t:'Extra spending '+inr(S.extra)+' is over your '+inr(L)+' limit',s:'by '+inr(S.extra-L)+'. This comes out of savings or investments.'});
+  else if(proj&&proj>L*1.15)issues.push({lv:'warn',t:'Extra spending is running fast',s:inr(S.extra)+' in '+done+' of '+len+' days. At this pace about '+inr(proj)+' vs '+inr(L)+' limit.'});
+  const ms2=missedSIPs(m);ms2.forEach(x=>issues.push({lv:'bad',t:'SIP not paid: '+x.r.t.merchant,s:'usually '+inr(x.r.avg)+' around '+dShort(x.due)+'. Not in statements loaded up to '+dShort(last)+'.'}));
+  if(S.out>=1000)issues.push({lv:'warn',t:inr(S.out)+' taken out of investments',s:'Redemptions/withdrawals this month. Reinvest it unless you planned to use it.'});
+  bigExtras(m).filter(t=>!(load('mm.bigSeen')||[]).includes(t.id)).slice(0,3).forEach(t=>issues.push({lv:'warn',id:t.id,t:'Big extra: '+t.merchant+' '+inr(t.amount),s:dShort(t.date)+' · '+t.cat+'. Was it planned?'}));
+  if(F.length>=3&&F[2].extra>F[1].extra&&F[1].extra>F[0].extra&&F[2].extra>F[0].extra*1.2)issues.push({lv:'warn',t:'Extras rising 3 months in a row',s:F.map(x=>inr(x.extra)).join(' → ')});
+  if(F.length&&avgSal){const ir=F.reduce((a,x)=>a+x.inv,0)/F.reduce((a,x)=>a+x.sal,0);if(ir<0.2)issues.push({lv:'warn',t:'Investing only '+(ir*100).toFixed(0)+'% of salary',s:'Last '+F.length+' months. Aim for 25–30%.'})}
+  if(S.unclear>Math.max(5000,sal*0.1))issues.push({lv:'warn',t:inr(S.unclear)+' not yet explained',s:'Transfers to people, cash and "Other". Tag them so nothing hides there.',tag:1});
+  return{m,B,S,L,proj,done,len,frac,sal,F,issues,invLeft:Math.max(0,invGoal-S.inv)}}
+function trackCard(){const X=trackState();if(!X)return '';const{S,L}=X;const bar=(v,max,c)=>'<div class="prog"><i style="width:'+Math.min(100,v/Math.max(1,max)*100).toFixed(1)+'%;background:'+c+'"></i></div>';
+  const exC=S.extra>L?'#ef4444':X.proj&&X.proj>L*1.15?'#f59e0b':'#10b981';const invC=S.inv>=invGoal?'#10b981':'#f59e0b';
+  const left=Math.max(0,L-S.extra),daysLeft=Math.max(1,X.len-X.done);
+  const row=(k,v,s)=>'<div class="ivrow"><span>'+k+(s?'<small>'+s+'</small>':'')+'</span><b class="num">'+v+'</b></div>';
+  return '<div class="card" id="trackCard"><div class="chead"><h3>🧭 Am I on track? · '+esc(ymLabel(X.m))+'</h3><button class="link" id="exEdit">Limit</button></div>'+
+   '<div class="sub" style="margin-bottom:8px">'+esc(dShort(X.B.s))+' – '+esc(dShort(X.B.e))+' · day '+X.done+' of '+X.len+(S.sal?' · salary '+inr(S.sal):'')+'</div>'+
+   '<div class="bud"><div class="top"><span>📈 Invested</span><span class="num">'+inr(S.inv)+' <small>of '+inr(invGoal)+'</small></span></div>'+bar(S.inv,invGoal,invC)+'</div>'+
+   '<div class="bud"><div class="top"><span>🛍️ Extra spending</span><span class="num">'+inr(S.extra)+' <small>of '+inr(L)+'</small></span></div>'+bar(S.extra,L,exC)+'</div>'+
+   (X.issues.length?X.issues.map(i=>'<div class="ivsum '+i.lv+'">'+(i.lv==='bad'?'⛔ ':'⚠️ ')+'<b>'+esc(i.t)+'</b><br><small>'+esc(i.s)+'</small>'+(i.tag?' <button class="link" id="tagUnclear">Tag now</button>':'')+'</div>').join(''):'<div class="ivsum ok">✅ All good this month: investments on track and extras within limit.</div>')+
+   '<div class="ivsum ok" style="margin-top:6px">You can still spend <b>'+inr(left)+'</b> on extras ('+inr(left/daysLeft)+'/day)'+(X.invLeft?' after investing the remaining <b>'+inr(X.invLeft)+'</b>':'')+'.</div>'+
+   '<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Where this month\'s money went</summary>'+
+   row('🏠 Fixed',inr(S.fixed),'rent, EMI, bills, insurance, family')+row('🛒 Essentials',inr(S.ess),'groceries, transport, health, local shops')+row('🛍️ Extras',inr(S.extra),'shopping, eating out, entertainment, travel, card bills')+row('❓ Unclear',inr(S.unclear),'transfers to people, cash, other')+row('📈 Invested',inr(S.inv))+
+   (X.F.length?'<div class="sub" style="margin:8px 2px 2px">Past months: extras '+X.F.map(x=>esc(ymLabel(x.m).split(' ')[0])+' '+inrC(x.extra)).join(' · ')+'</div>':'')+'</details></div>';
+}
+function openExLimit(){const a=autoExtraLimit();openSheet('<div class="dhead"><h2>Monthly limit for extras</h2><div class="sub">Shopping, eating out, entertainment, travel, personal care, gifts and card bills.'+(a?' Suggested from your last months: <b>'+inr(a)+'</b> = salary − fixed − essentials − half of unexplained transfers − '+inr(invGoal)+' investment − 5% buffer, using your tightest recent month.':'')+'</div></div>'+
+  '<input class="inp fld" id="exL" type="number" inputmode="numeric" value="'+(extraLimit||'')+'" placeholder="'+(a||20000)+'">'+
+  '<div class="more" style="margin-top:14px"><button class="ibtn ghost" id="exAuto">Use suggested</button><button class="ibtn" id="exSave">Save</button></div>');
+  $('#exSave').onclick=()=>{const v=parseFloat($('#exL').value);extraLimit=v>0?v:null;save('mm.extraLimit',extraLimit);closeSheet();render()};
+  $('#exAuto').onclick=()=>{extraLimit=null;save('mm.extraLimit',null);closeSheet();render()}}
+
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -1778,9 +1832,10 @@ let ccLimit=load('mm.ccLimit');if(ccLimit==null)ccLimit=10000;
 function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>cyc(t.date)))].sort().slice(-7).map(m=>{const B=cycBounds(m);const T=TX.filter(t=>cyc(t.date)===m&&t.type==='debit'&&!isCardAcct(t.acct)&&(t.cat==='Credit Card Bill'||(t.link&&/credit ?card|cred/i.test(t.desc))));const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:+now>=+B.s&&+now<=+B.e+864e5}}).filter(x=>x.s>ccLimit)}
 function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
 function invAlert(){
-  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length)return;
+  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();const TR=(trackState()||{issues:[]}).issues.filter(i=>!/^Investing only|not yet explained/.test(i.t));if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length&&!TR.length)return;
   const done=P.filter(x=>x.st==='done'),cur=P.find(x=>x.st==='current');
   let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div>';
+  if(TR.length)h+='<h2>🧭 Going off track</h2>'+TR.map(i=>'<div class="mline '+i.lv+'"><span>'+esc(i.t)+'</span><b></b><small>'+esc(i.s)+'</small></div>').join('');
   if(ST.length)h+='<h2>Statements to upload</h2>'+ST.map(x=>'<div class="mline warn"><span>'+esc(x.a)+'</span><b class="num">'+esc(dShort(x.d))+'</b><small>data ends here. Download the latest statement and add it.</small></div>').join('');
   if(FE.length)h+='<h2>New bank charges</h2>'+FE.slice(0,5).map(t=>'<div class="mline bad"><span>'+esc(t.merchant)+'</span><b class="num">'+inr2(t.amount)+'</b><small>'+esc(dShort(t.date))+' · '+esc(t.acct)+'. Ask the bank to reverse it.</small></div>').join('');
   if(RF.length)h+='<h2>Refund not received</h2>'+RF.map(r=>'<div class="mline warn"><span>'+esc(r.t.merchant)+'</span><b class="num">'+inr(r.t.amount)+'</b><small>waiting '+r.days+' days since '+esc(dShort(r.t.date))+'</small></div>').join('');
@@ -1791,7 +1846,7 @@ function invAlert(){
   if(P.length)h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p>';
   h+='<div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
   const d=document.createElement('div');d.className='modal';d.innerHTML=h;document.body.appendChild(d);
-  const close=()=>{d.remove();if(ST.length)save('mm.staleSeen',ymd(new Date()));if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){if(CC.length)go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});else if(ST.length)go('overview');return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
+  const close=()=>{d.remove();{const big=TR.filter(i=>i.id).map(i=>i.id);if(big.length)save('mm.bigSeen',(load('mm.bigSeen')||[]).concat(big).slice(-300))}if(ST.length)save('mm.staleSeen',ymd(new Date()));if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){if(CC.length)go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});else go('overview');return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
 }
 function investCard(){
   if(!(invGoal>0))return '';
@@ -2081,7 +2136,8 @@ $('#unlock').onclick=()=>{const pw=$('#pw').value;if(!pw)return;handleFiles(lock
 $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()});
 $('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
 $('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
-$('#gmailBtn').onclick=gmailImport;$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
+$('#gmailBtn').onclick=gmailImport;
+document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('#exEdit,#tagUnclear');if(!x)return;if(x.id==='exEdit')openExLimit();else openReview()});$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
 $('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
 $('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
 document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));
