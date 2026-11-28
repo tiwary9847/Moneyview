@@ -188,6 +188,24 @@ button{font:inherit;color:inherit}
 .insi{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;padding:12px;border-radius:16px;background:var(--surface2)}
 .insi .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--surface)}
 .insi p{margin:0;font-size:13.5px;line-height:1.5}
+.modal{position:fixed;inset:0;z-index:60;background:rgba(15,15,30,.55);display:grid;place-items:center;padding:20px;animation:fi .2s}
+@keyframes fi{from{opacity:0}}
+.mbox{background:var(--surface);border-radius:24px;padding:22px 20px 18px;max-width:380px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center}
+.mbox h2{margin:6px 0 14px;font-size:19px;color:#dc2626}.mic{font-size:38px}
+.mline{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;padding:10px 12px;border-radius:14px;margin-bottom:8px}
+.mline span{font-weight:700;font-size:14px}.mline b{font-size:15px}.mline small{grid-column:1/3;font-size:12.5px;font-weight:700}
+.mline.bad{background:color-mix(in srgb,#ef4444 12%,transparent)}.mline.bad small{color:#dc2626}
+.mline.warn{background:color-mix(in srgb,#f59e0b 14%,transparent)}.mline.warn small{color:#b45309}
+.mbox .sub{font-size:12px;margin:10px 0 14px}.mbtns{display:flex;gap:8px;justify-content:center}.mbtns .ibtn{flex:1}
+.ivbars{display:flex;gap:8px;align-items:flex-end;height:150px;margin:6px 0 12px}
+.ivb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;font-size:11.5px;color:var(--mut);font-weight:700}
+.ivb b{font-size:11px;color:var(--ink2)}.ivb.sel span{color:var(--acc)}
+.ivb .col{position:relative;flex:1;width:100%;max-width:42px;background:var(--surface2);border-radius:8px;overflow:hidden}
+.ivb .col i{position:absolute;bottom:0;left:0;right:0;border-radius:8px 8px 0 0}
+.ivb .col u{position:absolute;left:-2px;right:-2px;border-top:2px dashed var(--ink);opacity:.55}
+.ivsum{padding:10px 12px;border-radius:14px;font-size:13.5px;margin-bottom:6px}.ivsum.ok{background:color-mix(in srgb,#10b981 13%,transparent)}.ivsum.bad{background:color-mix(in srgb,#ef4444 13%,transparent);color:#b91c1c}.ivsum.warn{background:color-mix(in srgb,#f59e0b 15%,transparent);color:#92400e}
+.ivrow{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}.ivrow:last-child{border:0}.ivrow small{display:block;color:var(--mut);font-size:11.5px;font-weight:600}
+.goalin{width:110px;font:700 14px "Plus Jakarta Sans",system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:right}
 .hc{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.hc:last-child{border:0}
 .hc .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;font-size:17px}
 .hc .ic.ok{background:color-mix(in srgb,#10b981 15%,transparent)}.hc .ic.warn{background:color-mix(in srgb,#f59e0b 18%,transparent)}.hc .ic.bad{background:color-mix(in srgb,#ef4444 16%,transparent)}
@@ -645,8 +663,14 @@ const view={month:'all',cat:'all',q:'',limit:120};
 let locked=[];let unreadable=[];let files=[];
 let sampleFn=null;
 
+function personalCat(t){if(t.type!=='debit')return null;const s=t.desc+' '+t.merchant;
+  if(/outward rem|foreign remit/i.test(s))return 'Investments';
+  if(/tanishq/i.test(s))return 'Investments';
+  if(/kavindra\s*kumar/i.test(s)&&Math.abs(t.amount-7600)<1)return 'Investments';
+  return null}
 function categorize(t){
   const key=t.type+':'+t.mkey;
+  {const pc=personalCat(t);if(pc){t.cat=pc;t.src='rule';return}}
   if(userRules[key]){t.cat=userRules[key];t.src='you';return}
   if(aiRules[key]){t.cat=aiRules[key];t.src='ai';return}
   const c=ruleCat(t);
@@ -911,7 +935,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
-  h+=healthCard();
+  h+=investCard()+healthCard();
   if(sampleFn&&uncAll.length){
     const s=P.filter(t=>t.src==='default'&&t.type==='debit').reduce((a,t)=>a+t.amount,0);
     h+='<div class="card aibar" id="aibar"><p><b>'+uncAll.length+' transactions</b> are filed under a default category'+(s?' ('+inr(s)+' this period)':'')+'. Claude can read the names and sort them properly.</p><button class="ibtn" id="aibtn">✨ Ask Claude to categorize</button></div>';
@@ -1065,6 +1089,7 @@ function renderInsights(){
   h+='<div class="card"><div class="chead"><h3>Settings</h3></div>'+
      '<div class="setrow"><div>Back up my data<small>'+(load('mm.lastBackup')?'Last backup '+daysAgo(load('mm.lastBackup')):'Never backed up')+'. Includes transactions, your categories and budgets.</small></div><button class="ibtn ghost" id="bak">Back up</button></div>'+
      '<div class="setrow"><div>Restore from backup<small>Adds a backup file to what\'s here. Use it on a new phone.</small></div><label class="ibtn ghost" style="cursor:pointer">Restore<input type="file" id="rest" accept=".json,application/json" hidden></label></div>'+
+     '<div class="setrow"><div>Monthly investment goal<small>Alert when a month\'s investments are below this. 0 turns it off.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" step="1000" id="goal" value="'+invGoal+'"></div>'+
      '<div class="setrow"><div>Monthly budgets<small>'+(Object.keys(budgets).length?Object.keys(budgets).length+' limits set':'Not set')+'</small></div><button class="ibtn ghost" id="budb">Edit</button></div>'+
      '<div class="setrow"><div>Keep my data on this device<small>Saved only in this browser so it\'s here next time. Nothing is uploaded.</small></div><label class="sw"><input type="checkbox" id="keep"'+(view.keep?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>Turn on if you also upload your credit-card statement, so it isn\'t counted twice.</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
@@ -1075,10 +1100,46 @@ function renderInsights(){
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;$('#budb').onclick=openBudgets;$('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;$('#goal').onchange=e=>{invGoal=Math.max(0,parseFloat(e.target.value)||0);save('mm.invGoal',invGoal);toast(invGoal?'Investment goal set to '+inr(invGoal)+' a month.':'Investment alert turned off.')};$('#budb').onclick=openBudgets;$('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
   if(view.scrollTo){const el=document.getElementById(view.scrollTo);view.scrollTo=null;if(el)setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),60)}
   $('#resetRules').onclick=()=>{userRules={};aiRules={};save('mm.rules.v1',{});save('mm.ai.v1',{});recategorize();render();toast('Category corrections cleared.')};
   $('#clear').onclick=()=>{TX=[];seen.clear();files=[];unreadable=[];view.acct='all';try{localStorage.removeItem(STORE)}catch(e){};view.month='all';view.cat='all';view.mkey=null;$('#status').innerHTML='';go('overview')};
+}
+
+/* ---------- investment goal ---------- */
+let invGoal=load('mm.invGoal');if(invGoal==null)invGoal=50000;
+function investMonths(){
+  if(!TX.length)return[];
+  const first=new Date(Math.min(...TX.map(t=>+t.date)));const now=new Date();
+  return [...new Set(TX.map(t=>ym(t.date)))].sort().map(m=>{
+    const T=TX.filter(t=>ym(t.date)===m&&t.type==='debit'&&t.cat==='Investments');const s=T.reduce((a,t)=>a+t.amount,0);
+    const[y,mo]=m.split('-').map(Number);
+    const st=m===ym(now)?'current':(m===ym(first)&&first.getDate()>5)?'partial':'done';
+    return{m,s,T,st,short:Math.max(0,invGoal-s),end:new Date(y,mo,0)};
+  });
+}
+function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
+function invAlert(){
+  const P=invProblems();if(!P.length)return;
+  const done=P.filter(x=>x.st==='done'),cur=P.find(x=>x.st==='current');
+  let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div><h2>Investment below '+inr(invGoal)+'</h2>';
+  h+=done.map(x=>'<div class="mline bad"><span>'+esc(ymLabel(x.m))+'</span><b class="num">'+inr(x.s)+'</b><small>'+inr(x.short)+' short</small></div>').join('');
+  if(cur)h+='<div class="mline warn"><span>'+esc(ymLabel(cur.m))+' so far</span><b class="num">'+inr(cur.s)+'</b><small>invest '+inr(cur.short)+' more by '+esc(dShort(cur.end))+'</small></div>';
+  h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p><div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
+  const d=document.createElement('div');d.className='modal';d.innerHTML=h;document.body.appendChild(d);
+  const close=()=>d.remove();$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
+}
+function investCard(){
+  if(!(invGoal>0))return '';
+  const L=investMonths().filter(x=>x.st!=='partial').slice(-6);if(!L.length)return '';
+  const mx=Math.max(invGoal*1.15,...L.map(x=>x.s));
+  const sel=L.find(x=>x.m===view.month)||L[L.length-1];
+  const by=groupBy(sel.T,t=>t.mkey==='foreignremittanceusd'?'US stocks (USD)':/tanishq/i.test(t.merchant)?'Tanishq (gold)':/kavindra/i.test(t.merchant)?'SIP · Kavindra Kumar':/groww/i.test(t.merchant)?'Groww':/indian cl|clearing/i.test(t.merchant)?'Indian Clearing Corp':t.merchant);
+  const bad=sel.s<invGoal;
+  return '<div class="card" id="invcard"><div class="chead"><h3>📈 Investment goal</h3><span class="sub num">'+inr(invGoal)+' / month</span></div>'+
+   '<div class="ivbars">'+L.map(x=>{const ok=x.s>=invGoal;return '<div class="ivb'+(x===sel?' sel':'')+'"><b class="num">'+(x.s?inrC(x.s).replace('₹',''):'0')+'</b><div class="col"><i style="height:'+(x.s/mx*100).toFixed(1)+'%;background:'+(ok?'#10b981':x.st==='current'?'#f59e0b':'#ef4444')+'"></i><u style="bottom:'+(invGoal/mx*100).toFixed(1)+'%"></u></div><span>'+esc(ymLabel(x.m).replace(/ \d{4}$/,''))+'</span></div>'}).join('')+'</div>'+
+   '<div class="ivsum '+(bad?(sel.st==='current'?'warn':'bad'):'ok')+'">'+(bad?(sel.st==='current'?'⏳ '+esc(ymLabel(sel.m))+': '+inr(sel.s)+' so far. Invest <b>'+inr(sel.short)+' more</b> by '+esc(dShort(sel.end))+'.':'⚠️ '+esc(ymLabel(sel.m))+': '+inr(sel.s)+', <b>'+inr(sel.short)+' short</b> of your goal.'):'✅ '+esc(ymLabel(sel.m))+': '+inr(sel.s)+' invested. Goal met.')+'</div>'+
+   by.map(g=>'<div class="ivrow"><span>'+esc(g.k)+'<small>'+g.n+' payment'+(g.n>1?'s':'')+'</small></span><b class="num">'+inr(g.s)+'</b></div>').join('')+'</div>';
 }
 
 /* ---------- checks: review, budgets, coverage, backup ---------- */
@@ -1134,6 +1195,8 @@ function healthCard(){
   const rg=reviewGroups();
   if(rg.length){const s=rg.filter(g=>g.k[0]==='d').reduce((a,g)=>a+g.s,0);row('warn','📝','<b>'+rg.length+' payee'+(rg.length>1?'s':'')+' to review</b>',rg.reduce((a,g)=>a+g.n,0)+' transactions'+(s?', '+inr(s)+' spent':'')+' are in a guessed category.','Review','rev')}
   else row('ok','🏷️','<b>Every transaction is categorised</b>','','','');
+  // investment goal
+  {const P=invProblems();if(P.length){const d=P.filter(x=>x.st==='done');row(d.length?'bad':'warn','📈','<b>'+(d.length?'Investment below '+inr(invGoal)+' in '+d.length+' month'+(d.length>1?'s':''):'Investment goal not reached yet')+'</b>',esc(P.map(x=>ymLabel(x.m)+': '+inr(x.s)).join(' · ')),'','')}else if(invGoal>0)row('ok','📈','<b>Investment goal met</b>','At least '+inr(invGoal)+' invested every month.','','')}
   // budgets
   const m=latestMonth(),bR=budgetRows(m);
   if(!bR.length)row('warn','🎯','<b>No monthly budget yet</b>','Set limits and the app warns you before you overspend.','Set','bud');
@@ -1197,6 +1260,7 @@ async function backup(){
   if(!TX.length){toast('Nothing to back up yet.');return}
   const name='money-map-backup-'+ymd(new Date())+'.json';
   const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});
+  if(window.claude&&window.claude.use){try{const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data:JSON.stringify(snapshot())});save('mm.lastBackup',Date.now());render();toast('Backup saved: '+name);return}}catch(e){toast('Backup was not saved.');return}}
   try{const f=new File([blob],name,{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:'Money Map backup'});save('mm.lastBackup',Date.now());render();toast('Backup shared. Keep it in Drive or email it to yourself.');return}
   }catch(e){if(e&&e.name==='AbortError')return}
@@ -1361,6 +1425,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 {const h=location.hash.slice(1);if(VIEWS[h])view.v=h}
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 render();
+if(TX.length)setTimeout(invAlert,250);
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
 </body>
