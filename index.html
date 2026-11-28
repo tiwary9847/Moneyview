@@ -190,7 +190,7 @@ button{font:inherit;color:inherit}
 .insi p{margin:0;font-size:13.5px;line-height:1.5}
 .modal{position:fixed;inset:0;z-index:60;background:rgba(15,15,30,.55);display:grid;place-items:center;padding:20px;animation:fi .2s}
 @keyframes fi{from{opacity:0}}
-.mbox{background:var(--surface);border-radius:24px;padding:22px 20px 18px;max-width:380px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center}
+.mbox{max-height:86vh;overflow:auto;background:var(--surface);border-radius:24px;padding:22px 20px 18px;max-width:380px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center}
 .mbox h2{margin:6px 0 14px;font-size:19px;color:#dc2626}.mic{font-size:38px}
 .mline{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;padding:10px 12px;border-radius:14px;margin-bottom:8px}
 .mline span{font-weight:700;font-size:14px}.mline b{font-size:15px}.mline small{grid-column:1/3;font-size:12.5px;font-weight:700}
@@ -1102,6 +1102,7 @@ function renderInsights(){
      '<div class="setrow"><div>Back up my data<small>'+(load('mm.lastBackup')?'Last backup '+daysAgo(load('mm.lastBackup')):'Never backed up')+'. Includes transactions, your categories and budgets.</small></div><button class="ibtn ghost" id="bak">Back up</button></div>'+
      '<div class="setrow"><div>Restore from backup<small>Adds a backup file to what\'s here. Use it on a new phone.</small></div><label class="ibtn ghost" style="cursor:pointer">Restore<input type="file" id="rest" accept=".json,application/json" hidden></label></div>'+
      '<div class="setrow"><div>Monthly investment goal<small>Alert when a month\'s investments are below this. 0 turns it off.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" step="1000" id="goal" value="'+invGoal+'"></div>'+
+     '<div class="setrow"><div>Credit card bill limit<small>Alert when card bill payments in a month go above this. 0 turns it off.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" step="1000" id="cclim" value="'+ccLimit+'"></div>'+
      '<div class="setrow"><div>Monthly budgets<small>'+(Object.keys(budgets).length?Object.keys(budgets).length+' limits set':'Not set')+'</small></div><button class="ibtn ghost" id="budb">Edit</button></div>'+
      '<div class="setrow"><div>Keep my data on this device<small>Saved only in this browser so it\'s here next time. Nothing is uploaded.</small></div><label class="sw"><input type="checkbox" id="keep"'+(view.keep?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>Turn on if you also upload your credit-card statement, so it isn\'t counted twice.</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
@@ -1112,7 +1113,7 @@ function renderInsights(){
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;$('#goal').onchange=e=>{invGoal=Math.max(0,parseFloat(e.target.value)||0);save('mm.invGoal',invGoal);toast(invGoal?'Investment goal set to '+inr(invGoal)+' a month.':'Investment alert turned off.')};$('#budb').onclick=openBudgets;$('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;$('#cclim').onchange=e=>{ccLimit=Math.max(0,parseFloat(e.target.value)||0);save('mm.ccLimit',ccLimit);toast(ccLimit?'Credit card alert above '+inr(ccLimit)+' a month.':'Credit card alert turned off.')};$('#goal').onchange=e=>{invGoal=Math.max(0,parseFloat(e.target.value)||0);save('mm.invGoal',invGoal);toast(invGoal?'Investment goal set to '+inr(invGoal)+' a month.':'Investment alert turned off.')};$('#budb').onclick=openBudgets;$('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
   if(view.scrollTo){const el=document.getElementById(view.scrollTo);view.scrollTo=null;if(el)setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),60)}
   $('#resetRules').onclick=()=>{userRules={};aiRules={};save('mm.rules.v1',{});save('mm.ai.v1',{});recategorize();render();toast('Category corrections cleared.')};
   $('#clear').onclick=()=>{TX=[];seen.clear();files=[];unreadable=[];view.acct='all';try{localStorage.removeItem(STORE)}catch(e){};view.month='all';view.cat='all';view.mkey=null;$('#status').innerHTML='';go('overview')};
@@ -1130,16 +1131,21 @@ function investMonths(){
     return{m,s,T,st,short:Math.max(0,invGoal-s),end:new Date(y,mo,0)};
   });
 }
+let ccLimit=load('mm.ccLimit');if(ccLimit==null)ccLimit=10000;
+function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>ym(t.date)))].sort().slice(-7).map(m=>{const T=TX.filter(t=>ym(t.date)===m&&t.type==='debit'&&t.cat==='Credit Card Bill');const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:m===ym(now)}}).filter(x=>x.s>ccLimit)}
 function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
 function invAlert(){
-  const P=invProblems();if(!P.length)return;
+  const P=invProblems(),CC=ccMonths();if(!P.length&&!CC.length)return;
   const done=P.filter(x=>x.st==='done'),cur=P.find(x=>x.st==='current');
-  let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div><h2>Investment below '+inr(invGoal)+'</h2>';
+  let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div>';
+  if(CC.length){h+='<h2>Credit card bill above '+inr(ccLimit)+'</h2>'+CC.map(x=>'<div class="mline bad"><span>'+esc(ymLabel(x.m))+(x.cur?' so far':'')+'</span><b class="num">'+inr(x.s)+'</b><small>'+inr(x.s-ccLimit)+' over your ₹'+ccLimit.toLocaleString('en-IN')+' limit · '+x.T.length+' payment'+(x.T.length>1?'s':'')+'</small></div>').join('')}
+  if(P.length)h+='<h2'+(CC.length?' style="margin-top:16px"':'')+'>Investment below '+inr(invGoal)+'</h2>';
   h+=done.map(x=>'<div class="mline bad"><span>'+esc(ymLabel(x.m))+'</span><b class="num">'+inr(x.s)+'</b><small>'+inr(x.short)+' short</small></div>').join('');
   if(cur)h+='<div class="mline warn"><span>'+esc(ymLabel(cur.m))+' so far</span><b class="num">'+inr(cur.s)+'</b><small>invest '+inr(cur.short)+' more by '+esc(dShort(cur.end))+'</small></div>';
-  h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p><div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
+  if(P.length)h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p>';
+  h+='<div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
   const d=document.createElement('div');d.className='modal';d.innerHTML=h;document.body.appendChild(d);
-  const close=()=>d.remove();$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
+  const close=()=>d.remove();$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
 }
 function investCard(){
   if(!(invGoal>0))return '';
@@ -1209,6 +1215,7 @@ function healthCard(){
   else row('ok','🏷️','<b>Every transaction is categorised</b>','','','');
   // investment goal
   {const P=invProblems();if(P.length){const d=P.filter(x=>x.st==='done');row(d.length?'bad':'warn','📈','<b>'+(d.length?'Investment below '+inr(invGoal)+' in '+d.length+' month'+(d.length>1?'s':''):'Investment goal not reached yet')+'</b>',esc(P.map(x=>ymLabel(x.m)+': '+inr(x.s)).join(' · ')),'','')}else if(invGoal>0)row('ok','📈','<b>Investment goal met</b>','At least '+inr(invGoal)+' invested every month.','','')}
+  {const CC=ccMonths();if(CC.length)row('bad','💳','<b>Credit card bill above '+inr(ccLimit)+'</b>',esc(CC.map(x=>ymLabel(x.m)+': '+inr(x.s)).join(' · ')),'View','cc');else if(ccLimit>0)row('ok','💳','<b>Credit card bills within '+inr(ccLimit)+'</b>','Every month is under your limit.','','')}
   // budgets
   const m=latestMonth(),bR=budgetRows(m);
   if(!bR.length)row('warn','🎯','<b>No monthly budget yet</b>','Set limits and the app warns you before you overspend.','Set','bud');
@@ -1224,7 +1231,7 @@ function healthCard(){
 function wireHealth(root){
   root.querySelectorAll('[data-hc]').forEach(b=>b.onclick=()=>{const a=b.dataset.hc;
     if(a==='cov')go('insights',{scrollTo:'covcard'});else if(a==='up'){view.showUpload=true;render();window.scrollTo({top:0})}
-    else if(a==='rev')openReview();else if(a==='bud')openBudgets();else if(a==='budv')go('categories');else if(a==='bak')backup()})
+    else if(a==='rev')openReview();else if(a==='bud')openBudgets();else if(a==='budv')go('categories');else if(a==='bak')backup();else if(a==='cc')go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80})})
 }
 function openSheet(h){$('#shbody').innerHTML=h;$('#shbody').scrollTop=0;$('#sheet').classList.add('on');$('#scrim').classList.add('on');openId=null}
 function openReview(){
