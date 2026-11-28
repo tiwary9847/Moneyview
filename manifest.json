@@ -25,5 +25,31 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [
+        {
+          "name": "statement",
+          "accept": [
+            "application/pdf",
+            ".pdf",
+            "text/csv",
+            ".csv",
+            "application/vnd.ms-excel",
+            ".xls",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx",
+            "application/json",
+            ".json"
+          ]
+        }
+      ]
+    }
+  }
 }
