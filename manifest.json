@@ -1,0 +1,29 @@
+{
+  "name": "Money Map — Where My Money Goes",
+  "short_name": "Money Map",
+  "description": "Upload bank statements from any bank and see where your money goes. Private: data stays on your phone.",
+  "start_url": "./index.html#overview",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f4fa",
+  "theme_color": "#5b5bf6",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

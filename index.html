@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#5b5bf6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Money Map">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Money Map — Where My Money Goes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf.worker.min.js"></script>
+<style>
+:root{--bg:#f3f4fa;--surface:#fff;--surface2:#f7f8fc;--ink:#0b1020;--ink2:#3b4256;--mut:#7a8196;--line:#e8eaf2;--acc:#5b5bf6;--accbg:#eef0ff;--pos:#0e9f6e;--neg:#e5484d;--shadow:0 1px 2px rgba(16,24,40,.04),0 10px 30px rgba(16,24,40,.06);--r:22px}
+@media (prefers-color-scheme:dark){:root{--bg:#090c15;--surface:#121726;--surface2:#181e30;--ink:#eef1fa;--ink2:#c5cadb;--mut:#8b92a9;--line:#232b42;--acc:#8d8dff;--accbg:#1e2244;--pos:#34d399;--neg:#ff6b6b;--shadow:none}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+/* layout */
+.app{display:flex;min-height:100vh}
+.side{display:none}
+.main{flex:1;min-width:0;padding:0 16px 104px;max-width:1240px;margin:0 auto}
+@media(min-width:1024px){
+ .side{display:flex;flex-direction:column;gap:6px;width:250px;flex:0 0 250px;position:sticky;top:0;height:100vh;padding:24px 16px;border-right:1px solid var(--line);background:var(--surface)}
+ .main{padding:0 36px 48px}.tabbar{display:none!important}.appbar .brand{display:none}
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.02em;white-space:nowrap;min-width:0}
+@media(max-width:440px){.appbar .brand .bt{display:none}.appbar .sel{flex:1;min-width:0}}
+.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#5b5bf6,#a855f7 60%,#ec4899);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px;box-shadow:0 6px 16px rgba(91,91,246,.35)}
+.side .brand{margin:0 6px 22px}
+.nav{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;border:0;background:none;cursor:pointer;font-weight:600;color:var(--ink2);text-align:left}
+.nav svg{width:20px;height:20px;flex:0 0 20px}
+.nav:hover{background:var(--surface2)}.nav.on{background:var(--accbg);color:var(--acc)}
+.side .spacer{flex:1}
+.side .note{font-size:12px;color:var(--mut);padding:0 8px;line-height:1.5}
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:14px 0 12px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}
+.appbar h1{font-size:22px;margin:0;letter-spacing:-.02em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1023px){.appbar h1{display:none}.appbar .brand{flex:1}}
+.sel{appearance:none;-webkit-appearance:none;font:600 13.5px "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237a8196' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--line);border-radius:12px;padding:9px 32px 9px 12px;max-width:100%;cursor:pointer}
+.ibtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:9px 14px;font-weight:700;font-size:13.5px;cursor:pointer;background:var(--acc);color:#fff;white-space:nowrap}
+.ibtn svg{width:18px;height:18px}
+.ibtn.soft{background:var(--accbg);color:var(--acc)}
+.ibtn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.ibtn:disabled{opacity:.55;cursor:default}
+@media(max-width:520px){.ibtn .lbl{display:none}}
+.tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:22px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 10px 40px rgba(16,24,40,.14)}
+.tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:7px 2px;border-radius:16px;font-size:11px;font-weight:700;color:var(--mut);cursor:pointer}
+.tabbar svg{width:22px;height:22px}.tabbar button.on{color:var(--acc);background:var(--accbg)}
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0;font-size:15.5px;letter-spacing:-.01em}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.chead .link{font-size:13px}
+.sub{color:var(--mut);font-size:12.5px}
+.link{background:none;border:0;color:var(--acc);font-weight:700;cursor:pointer;padding:0}
+.stack{display:grid;gap:16px}
+.g2{display:grid;gap:16px}
+@media(min-width:880px){.g2{grid-template-columns:1fr 1fr}.g2.wide{grid-template-columns:1.25fr 1fr}}
+.g3{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:620px){.g3{grid-template-columns:1fr 1fr}}@media(min-width:1180px){.g3{grid-template-columns:1fr 1fr 1fr}}
+/* hero */
+.hero{position:relative;overflow:hidden;border-radius:26px;padding:22px 22px 18px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,#ec4899 0%,transparent 45%),linear-gradient(135deg,#4338ca,#6d28d9 60%,#7c3aed);box-shadow:0 18px 40px rgba(79,70,229,.28)}
+.hero:after{content:"";position:absolute;width:260px;height:260px;border-radius:50%;right:-80px;bottom:-140px;background:rgba(255,255,255,.08)}
+.hero .k{font-size:13px;opacity:.85;font-weight:600}
+.hero .big{font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:4px 0 2px}
+@media(min-width:700px){.hero .big{font-size:48px}}
+.hero .hs{font-size:13px;opacity:.85}
+.hstats{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.hstat{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:10px 12px;min-width:0}
+.hstat .l{font-size:11px;opacity:.85;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.hstat .v{font-size:17px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hstat .s{font-size:11px;opacity:.8}
+@media(min-width:700px){.hstat .v{font-size:21px}}
+/* upload */
+.upload{max-width:720px;margin:6px auto 16px}
+.upload.full{margin-top:5vh}
+.welcome{text-align:center;margin-bottom:18px}
+.welcome h2{font-size:28px;letter-spacing:-.03em;margin:14px 0 6px}
+.welcome p{color:var(--mut);margin:0}
+.drop{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;border:2px dashed color-mix(in srgb,var(--acc) 35%,var(--line));border-radius:20px;padding:30px 16px;cursor:pointer;transition:.15s;background:var(--surface2)}
+.drop:hover,.drop.over{border-color:var(--acc);background:var(--accbg)}
+.drop input{display:none}
+.drop .dic{width:56px;height:56px;border-radius:18px;background:var(--accbg);color:var(--acc);display:grid;place-items:center}
+.drop .dic svg{width:28px;height:28px}
+.drop b{font-size:17px}.drop span{color:var(--mut);font-size:13px}
+.pwbox{margin-top:14px;padding:14px;border-radius:16px;background:var(--accbg)}
+.pwbox p{margin:0 0 10px;font-weight:700}.pwbox small{color:var(--mut);display:block;margin-top:8px}
+.inp{font:14px "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.inp:focus,.sel:focus{outline:2px solid color-mix(in srgb,var(--acc) 45%,transparent);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.status{margin-top:12px;font-size:14px;display:grid;gap:4px}.status:empty{display:none}
+.status .ok{color:var(--pos);font-weight:600}.status .err{color:var(--neg);font-weight:600}
+.privacy{display:flex;gap:8px;color:var(--mut);font-size:12.5px;margin:14px 0 0;line-height:1.5}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.feat div{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px;font-size:12.5px;color:var(--mut)}
+.feat b{display:block;color:var(--ink);font-size:13.5px;margin-bottom:2px}
+@media(max-width:560px){.feat{grid-template-columns:1fr}}
+/* ai bar */
+.aibar{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:linear-gradient(90deg,var(--accbg),color-mix(in srgb,var(--accbg) 40%,var(--surface)));border-color:transparent}
+.aibar p{margin:0;font-size:13.5px;flex:1;min-width:220px}
+/* donut + legend */
+.donutbox{display:grid;grid-template-columns:170px 1fr;gap:16px;align-items:center}
+@media(max-width:480px){.donutbox{grid-template-columns:1fr;justify-items:center}}
+.donutbox svg{width:170px;height:170px}
+.leg{width:100%;display:grid;gap:2px}
+.lg{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;padding:7px 8px;border-radius:10px;background:none;border:0;cursor:pointer;text-align:left;width:100%}
+.lg:hover{background:var(--surface2)}
+.lg i{width:10px;height:10px;border-radius:3px}.lg span{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lg b{font-size:13.5px}
+.lg em{font-style:normal;color:var(--mut);font-weight:500;font-size:12px;margin-left:4px}
+/* bars */
+.mrow{display:grid;grid-template-columns:70px 1fr;gap:10px;align-items:center;padding:6px 0}
+.mrow>span{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.bars{display:grid;gap:4px}
+.br{display:flex;align-items:center;gap:8px}.br i{display:block;height:10px;border-radius:6px;min-width:3px}
+.br small{font-size:11.5px;color:var(--mut);white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:0}
+.keys{display:flex;gap:14px;font-size:12px;color:var(--mut)}
+.vbars{display:flex;align-items:flex-end;gap:3px;height:140px;padding-top:6px}
+.vbars div{flex:1;min-width:2px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#8b5cf6,#5b5bf6);position:relative;cursor:default;transition:opacity .15s}
+.vbars div:hover{opacity:.75}
+.vlabels{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:6px}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:150px}
+.wk div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;font-size:11px;color:var(--mut);font-weight:600}
+.wk i{display:block;width:100%;max-width:38px;border-radius:8px;background:linear-gradient(180deg,#f472b6,#a855f7)}
+.wk b{font-size:10.5px;color:var(--ink2);font-weight:700}
+/* balance chart */
+.bal svg{width:100%;height:170px;display:block}
+.bal .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:8px}
+.bal .meta b{color:var(--ink);font-size:13.5px;display:block}
+/* lists */
+.ml{display:grid}
+.mi{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;padding:9px 6px;border-radius:14px;border:0;background:none;width:100%;text-align:left;cursor:pointer}
+.mi:hover{background:var(--surface2)}
+.av{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:18px;flex:0 0 40px}
+.mi .t{min-width:0}.mi .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .t small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mi .a{text-align:right}.mi .a b{display:block;font-size:14px;white-space:nowrap}.mi .a small{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap}
+.prog{height:5px;border-radius:4px;background:var(--surface2);overflow:hidden;margin-top:5px}.prog i{display:block;height:100%;border-radius:4px}
+/* category cards */
+.cc{display:grid;gap:12px;cursor:pointer;transition:transform .12s,box-shadow .12s;text-align:left;font:inherit;color:inherit}
+.cc:hover{transform:translateY(-2px)}
+.cc .top{display:flex;gap:12px;align-items:center}
+.cc .top .av{width:46px;height:46px;font-size:21px;border-radius:15px}
+.cc .nm{font-weight:700;font-size:15px}.cc .amt{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.cc .tm{display:grid;gap:4px;font-size:12.5px;color:var(--ink2);border-top:1px solid var(--line);padding-top:10px}
+.cc .tm div{display:flex;justify-content:space-between;gap:8px}.cc .tm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sect{font-size:13px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:6px 2px 0}
+/* transactions */
+.filters{display:grid;gap:10px;position:sticky;top:64px;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:4px 0 10px}
+.search{position:relative}.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mut)}
+.search .inp{width:100%;padding-left:38px;border-radius:14px;padding-top:11px;padding-bottom:11px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer;color:var(--ink2)}
+.chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.chips .sel{flex:0 0 auto;border-radius:999px;padding-top:7px;padding-bottom:7px;font-size:13px}
+.active{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--accbg);color:var(--acc);border-radius:999px;padding:5px 6px 5px 12px;font-size:12.5px;font-weight:700;border:0;cursor:pointer}
+.pill b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.sumline{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);font-weight:600}
+.day{margin-top:4px}
+.dayh{display:flex;justify-content:space-between;align-items:baseline;padding:14px 6px 6px;font-size:12.5px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.dayh span:last-child{text-transform:none;letter-spacing:0}
+.txgroup{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:4px;box-shadow:var(--shadow)}
+.txr{display:grid;grid-template-columns:42px 1fr auto;gap:12px;align-items:center;width:100%;padding:10px;border:0;background:none;border-radius:16px;cursor:pointer;text-align:left}
+.txr:hover{background:var(--surface2)}
+.txr+.txr{border-top:1px solid var(--line);border-radius:0}.txr+.txr:hover{border-radius:0}
+.txr .av{width:42px;height:42px}
+.txr .t{min-width:0}.txr .t b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--surface2);color:var(--ink2);white-space:nowrap;border:1px solid var(--line)}
+.tag.c{border:0}
+.tag.tb{display:none}@media(min-width:700px){.tag.tb{display:inline-block}}
+.txr .a{text-align:right}.txr .a b{display:block;font-size:15px;white-space:nowrap}.txr .a small{display:block;font-size:11.5px;color:var(--mut);white-space:nowrap}
+.more{display:flex;justify-content:center;margin:16px 0}
+.empty{color:var(--mut);font-size:14px;padding:14px 6px;text-align:center}
+/* insights */
+.ins{display:grid;gap:10px}
+.insi{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;padding:12px;border-radius:16px;background:var(--surface2)}
+.insi .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--surface)}
+.insi p{margin:0;font-size:13.5px;line-height:1.5}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.setrow:last-child{border:0}.setrow small{display:block;color:var(--mut);font-size:12px}
+.sw{position:relative;width:44px;height:26px;flex:0 0 44px}.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:.2s;cursor:pointer}
+.sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw input:checked+span{background:var(--acc)}.sw input:checked+span:before{transform:translateX(18px)}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(9,12,21,.45);z-index:40;opacity:0;pointer-events:none;transition:.2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:41;background:var(--surface);left:0;right:0;bottom:0;max-height:90vh;border-radius:26px 26px 0 0;transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.2)}
+.sheet.on{transform:none}
+@media(min-width:900px){.sheet{left:auto;top:0;width:460px;max-height:none;border-radius:26px 0 0 26px;transform:translateX(105%)}.sheet.on{transform:none}}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:10px auto 0}
+@media(min-width:900px){.grab{display:none}}
+.shbody{overflow:auto;padding:12px 20px calc(24px + env(safe-area-inset-bottom))}
+.shtop{display:flex;justify-content:flex-end;padding:8px 12px 0}
+.x{width:36px;height:36px;border-radius:12px;border:0;background:var(--surface2);cursor:pointer;font-size:18px;display:grid;place-items:center}
+.dhead{text-align:center;padding:2px 0 16px}
+.dhead .av{width:60px;height:60px;border-radius:20px;font-size:28px;margin:0 auto 10px}
+.dhead h2{margin:0;font-size:20px;letter-spacing:-.02em;word-break:break-word}
+.dhead .amt{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:6px 0 2px}
+.kv{background:var(--surface2);border-radius:18px;padding:4px 14px;margin-bottom:14px}
+.kv div{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.kv div:last-child{border:0}.kv span{color:var(--mut);flex:0 0 auto}.kv b{text-align:right;word-break:break-all;font-weight:600}
+.narr{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface2);border-radius:14px;padding:12px;word-break:break-all;color:var(--ink2);margin-bottom:14px}
+.lab{font-size:12px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:4px 2px 8px}
+.catsel{width:100%;margin-bottom:6px}
+.mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.mstats div{background:var(--surface2);border-radius:14px;padding:10px;text-align:center}.mstats b{display:block;font-size:15px}.mstats small{font-size:11px;color:var(--mut)}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);opacity:0;background:#0b1020;color:#fff;padding:12px 16px;border-radius:14px;font-size:13.5px;font-weight:600;max-width:92vw;width:max-content;transition:.25s;z-index:60;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#toast.show{opacity:1;transform:translateX(-50%)}
+@media(min-width:1024px){#toast{bottom:28px}}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.view{display:grid;gap:16px;padding-top:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">₹</div>Money Map</div>
+    <button class="nav" data-v="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Overview</button>
+    <button class="nav" data-v="categories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Categories</button>
+    <button class="nav" data-v="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Transactions</button>
+    <button class="nav" data-v="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>Insights</button>
+    <div class="spacer"></div>
+    <p class="note" id="sidefiles"></p>
+    <p class="note">🔒 Statements are read on this device and never uploaded.</p>
+  </aside>
+
+  <div class="main">
+    <header class="appbar">
+      <div class="brand"><div class="logo">₹</div><span class="bt">Money Map</span></div>
+      <h1 id="vtitle">Overview</h1>
+      <select class="sel" id="month" aria-label="Period" hidden></select>
+      <button class="ibtn" id="addBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Add statement</span></button>
+    </header>
+
+    <div class="chips" id="acctbar" style="margin:0 0 12px" hidden></div>
+    <section class="upload card" id="uploadCard">
+      <div class="welcome" id="welcome">
+        <div class="logo" style="width:56px;height:56px;border-radius:18px;font-size:26px;margin:0 auto">₹</div>
+        <h2>See where your money goes</h2>
+        <p>Upload a bank statement and get a clear breakdown in seconds.</p>
+      </div>
+      <div class="row" id="upClose" style="justify-content:space-between;margin-bottom:12px" hidden><b>Add statements</b><button class="x" id="closeUp" aria-label="Close">✕</button></div>
+      <label class="drop" id="drop">
+        <input type="file" id="file" multiple accept=".pdf,.csv,.xls,.xlsx,.txt">
+        <div class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
+        <b>Tap to upload or drop files here</b>
+        <span>PDF, Excel or CSV · Axis, HDFC, SBI, ICICI, Kotak &amp; more · add several months at once</span>
+      </label>
+      <div id="pwbox" class="pwbox" hidden>
+        <p id="pwmsg">This PDF is password-protected</p>
+        <div class="row"><input id="pw" class="inp" style="flex:1" type="password" placeholder="PDF password" autocomplete="off"><button id="unlock" class="ibtn">Unlock</button></div>
+        <small>The bank's statement email usually tells you the format — often customer ID, or the first letters of your name + date of birth.</small>
+      </div>
+      <div id="status" class="status" aria-live="polite"></div>
+      <div class="row" style="margin-top:14px;justify-content:center"><button id="demo" class="ibtn soft">Try with sample data</button></div>
+      <div class="feat" id="feats">
+        <div><b>🎯 Accurate</b>Amounts checked against your running balance</div>
+        <div><b>🏷️ Smart categories</b>Learns from every correction you make</div>
+        <div><b>🔒 Private</b>Data stays on your device unless you ask Claude</div>
+      </div>
+    </section>
+
+    <section class="view" id="v-overview" hidden></section>
+    <section class="view" id="v-categories" hidden></section>
+    <section class="view" id="v-transactions" hidden>
+      <div class="filters">
+        <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="inp" type="search" id="q" placeholder="Search name, UPI ID, reference, amount…"></div>
+        <div class="chips">
+          <button class="chip" data-type="all">All</button>
+          <button class="chip" data-type="debit">Money out</button>
+          <button class="chip" data-type="credit">Money in</button>
+          <select class="sel" id="catf" aria-label="Category"></select>
+          <select class="sel" id="methf" aria-label="Payment method"></select>
+          <select class="sel" id="sortf" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="hi">Highest amount</option><option value="lo">Lowest amount</option></select>
+        </div>
+        <div class="active" id="active"></div>
+        <div class="sumline" id="sumline"></div>
+      </div>
+      <div id="txlist"></div>
+      <div class="more"><button class="ibtn ghost" id="more" hidden>Show more</button></div>
+    </section>
+    <section class="view" id="v-insights" hidden></section>
+  </div>
+</div>
+
+<nav class="tabbar" id="tabbar" hidden>
+  <button data-v="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Overview</button>
+  <button data-v="categories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Categories</button>
+  <button data-v="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Activity</button>
+  <button data-v="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>Insights</button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Transaction details">
+  <div class="grab"></div>
+  <div class="shtop"><button class="x" id="shClose" aria-label="Close">✕</button></div>
+  <div class="shbody" id="shbody"></div>
+</aside>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>(n<0?'−':'')+'₹'+Math.round(Math.abs(n)).toLocaleString('en-IN');
+const inr2=n=>'₹'+Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function load(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+let toastT;function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3800)}
+const ym=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const ymLabel=k=>{const[y,m]=k.split('-');return new Date(+y,+m-1,1).toLocaleString('en-IN',{month:'short',year:'numeric'})};
+const dShort=d=>d.toLocaleString('en-IN',{day:'numeric',month:'short'});
+
+/* ---------- categories ---------- */
+const CATS={
+ 'Shopping':{c:'#8b5cf6',e:'🛍️'},
+ 'Food & Dining':{c:'#f97316',e:'🍔'},
+ 'Groceries':{c:'#22c55e',e:'🛒'},
+ 'Bills & Utilities':{c:'#0ea5e9',e:'💡'},
+ 'Rent & Housing':{c:'#a16207',e:'🏠'},
+ 'Transport & Fuel':{c:'#eab308',e:'⛽'},
+ 'Travel':{c:'#06b6d4',e:'✈️'},
+ 'Entertainment & Subscriptions':{c:'#ec4899',e:'🎬'},
+ 'Health & Fitness':{c:'#ef4444',e:'💊'},
+ 'Education':{c:'#6366f1',e:'🎓'},
+ 'EMI & Loans':{c:'#be123c',e:'🏦'},
+ 'Insurance':{c:'#0d9488',e:'🛡️'},
+ 'Investments':{c:'#15803d',e:'📈'},
+ 'Credit Card Bill':{c:'#7c3aed',e:'💳'},
+ 'Taxes':{c:'#64748b',e:'🧾'},
+ 'Cash Withdrawal':{c:'#a8a29e',e:'💵'},
+ 'Fees & Charges':{c:'#dc2626',e:'⚠️'},
+ 'Personal Care':{c:'#d946ef',e:'💇'},
+ 'Gifts & Donations':{c:'#f43f5e',e:'🎁'},
+ 'Local Shops & Vendors':{c:'#f59e0b',e:'🏪'},
+ 'Transfers to People':{c:'#3b82f6',e:'👥'},
+ 'Self Transfer':{c:'#64748b',e:'🔁',neutral:1},
+ 'Other':{c:'#94a3b8',e:'❓'},
+ 'Salary':{c:'#16a34a',e:'💼',inc:1},
+ 'Refunds & Cashback':{c:'#14b8a6',e:'↩️',inc:1},
+ 'Investment Returns':{c:'#4d7c0f',e:'📊',inc:1},
+ 'Interest & Dividends':{c:'#65a30d',e:'💰',inc:1},
+ 'Money Received':{c:'#2563eb',e:'📥',inc:1}
+};
+const OUT_CATS=Object.keys(CATS).filter(k=>!CATS[k].inc);
+const IN_CATS=Object.keys(CATS).filter(k=>CATS[k].inc||CATS[k].neutral);
+
+const RULES=[
+ ['Self Transfer',['self transfer','to self','own account','own a/c','fund idfc','fund transfer to own','add money to wallet','sweep']],
+ ['Credit Card Bill',['cred','credit card','creditcard','cc payment','cc bill','card payment','card bill','cred club','credclub','cred.club','sbi card','sbicard','sbi cards','amex','cardpay','ccpay','bob card','onecard','one card']],
+ ['Investments',['zerodha','groww','upstox','angel one','angelone','angel broking','kuvera','mutual fund','mutualfund','indian clearing','iccl','bsestar','bse star','nse clearing','cams','kfintech','kfin','smallcase','paytm money','etmoney','et money','nps trust','indian cl','bse clearing','mutual funds','groww invest','nps','ppf','sukanya','recurring deposit','fixed deposit','sip','mf','5paisa','motilal','icici direct','icicidirect','hdfc sec','hdfcsec','sharekhan','safegold','augmont','digital gold','indmoney','scripbox','coin by zerodha']],
+ ['Insurance',['insurance','lic of india','licindia','lic','policybazaar','policybaz','hdfc life','hdfclife','icici pru','icicipru','icici lombard','star health','niva bupa','max life','sbi life','sbilife','tata aia','bajaj allianz','acko','go digit','care health','aditya birla health','reliance general','new india assurance']],
+ ['EMI & Loans',['emi','loan','bajaj finance','bajajfinance','bajaj fin','home credit','hdb financial','tata capital','fullerton','kreditbee','moneyview','money view','navi','lazypay','simpl','zestmoney','mpokket','fibe','cashe','muthoot','manappuram','nach']],
+ ['Taxes',['income tax','incometax','tds','advance tax','gst payment','cbdt','tin nsdl','tax payment','challan','property tax']],
+ ['Fees & Charges',['charges','chrgs','chgs','chrg','sms alert','annual fee','amc','penalty','min bal','non maint','debit card fee','dc fee','gst on','cgst','sgst','igst','late fee','service charge','bounce','ecs return']],
+ ['Cash Withdrawal',['atm','cash wdl','cash withdrawal','nwd','atw','cwdr','self cheque','cash paid']],
+ ['Rent & Housing',['rent','rental','house rent','nobroker','nestaway','housing.com','maintenance','society','apartment','landlord','stanza','zolo','colive','rwa','furlenco','rentomojo']],
+ ['Bills & Utilities',['electricity','electric','power corporation','power corp','vidyut','bijli','bses','npcl','noida power','uppcl','pvvnl','tata power','tatapower','adani elec','adani energy','bescom','msedcl','mahadiscom','torrent power','cesc','tneb','tangedco','kseb','apspdcl','tsspdcl','dhbvn','uhbvn','jvvnl','water bill','jal board','djb','igl','indraprastha gas','mahanagar gas','gujarat gas','piped gas','lpg','indane','hp gas','bharat gas','bharatgas','airtel','jio','vodafone','vodaidea','vi recharge','bsnl','act fibernet','actcorp','hathway','excitel','broadband','fibernet','recharge','dth','tata play','tataplay','tata sky','dish tv','d2h','sun direct','bbps','billdesk','billpay','bill pay','postpaid','prepaid','mobile bill','utility']],
+ ['Groceries',['blinkit','grofers','zepto','bigbasket','big basket','bbnow','instamart','dmart','d mart','avenue supermarts','jiomart','reliance fresh','smart bazaar','more retail','more supermarket','spencer','natures basket','nature\'s basket','star bazaar','easyday','vishal mega','grocery','groceries','kirana','supermarket','super market','country delight','milkbasket','milk','dairy','licious','freshtohome','fresh to home','vegetable','vegetab','sabji','fruit','fruits','sabzi','general store','genral store','super mart','supermart','kirana store','provision','mother dairy','amul']],
+ ['Food & Dining',['swiggy','zomato','eatsure','dineout','restaurant','cafe','caffe','coffee','starbucks','ccd','chaayos','chai point','tea','dominos','domino','pizza','mcdonald','burger','kfc','subway','haldiram','bikanervala','barbeque','bbq','biryani','behrouz','faasos','box8','freshmenu','wow momo','momo','dhaba','kitchen','food','foods','eats','bakery','bakers','sweets','juice','ice cream','baskin','theobroma','bistro','dining','canteen','tiffin','lunch','dinner','snacks','bites','biry','fast food','dosa','chaat','momos','rolls','paratha','thali']],
+ ['Travel',['irctc','makemytrip','make my trip','goibibo','cleartrip','yatra','ixigo','easemytrip','redbus','abhibus','indigo','interglobe','air india','airindia','vistara','spicejet','akasa','airasia','oyo','booking.com','airbnb','agoda','treebo','fabhotel','hotel','resort','railway','zoomcar','travels','tours','holiday']],
+ ['Transport & Fuel',['uber','ola','olacabs','ani technologies','rapido','roppen','blusmart','namma yatri','meru','petrol','diesel','fuel','filling station','service station','hpcl','bpcl','iocl','indian oil','indianoil','bharat petroleum','hindustan petroleum','shell','nayara','fastag','toll','netc','metro','dmrc','bmrcl','parking','cab','taxi','yulu','parkplus']],
+ ['Entertainment & Subscriptions',['netflix','hotstar','disney','prime video','primevideo','amazon prime','spotify','youtube','google play','googleplay','play store','playstore','apple.com','apple media','itunes','bookmyshow','book my show','pvr','inox','cinepolis','sonyliv','sony liv','zee5','jiocinema','jio cinema','jiohotstar','voot','mxplayer','gaana','wynk','jiosaavn','saavn','audible','kindle','steam','playstation','xbox','dream11','my11circle','paytm insider','sunnxt','chatgpt','openai','anthropic','claude.ai','canva','adobe','icloud','google one','google storage','linkedin','microsoft']],
+ ['Health & Fitness',['pharmacy','pharma','apollo','1mg','pharmeasy','netmeds','medplus','wellness forever','hospital','clinic','diagnostic','pathlab','path lab','lal path','thyrocare','metropolis','practo','medical','medicos','chemist','druggist','dental','healthcare','cult.fit','cultfit','curefit','gym','fitness','yoga','healthify','fortis','medanta','doctor']],
+ ['Education',['school','college','university','institute','academy','coaching','tuition','udemy','coursera','byju','unacademy','upgrad','simplilearn','great learning','vedantu','physicswallah','physics wallah','scaler','skillshare','edx','exam fee','admission','stationery','book depot']],
+ ['Personal Care',['salon','hair','beauty','parlour','parlor','spa','urban company','urbanclap','barber','grooming','lakme']],
+ ['Gifts & Donations',['donation','charity','temple','gurudwara','church','mosque','trust','ngo','giveindia','ketto','milaap','gift']],
+ ['Shopping',['amazon','amzn','flipkart','myntra','ajio','meesho','nykaa','tatacliq','tata cliq','croma','reliance digital','vijay sales','decathlon','ikea','pepperfry','urban ladder','lenskart','firstcry','snapdeal','shopclues','shoppers stop','lifestyle','westside','pantaloons','max fashion','trends','zara','h&m','uniqlo','levis','puma','adidas','nike','bata','titan','tanishq','caratlane','boat','noise','samsung','xiaomi','oneplus','jewel','fashion','footwear','garments','apparel','store','stores','mart','mall','retail','electronics','purplle','mamaearth','bewakoof','souled store','shein','ebay','etsy','paytm mall','reliance trends']]
+];
+const INCOME_RULES=[
+ ['Salary',['salary','payroll','sal','sal pay','wages','stipend','bonus']],
+ ['Self Transfer',['self transfer','to self','own account','own a/c','sweep']],
+ ['Refunds & Cashback',['payouts','refund','reversal','rev','cashback','cash back','reward','chargeback','rfnd','returned']],
+ ['Investment Returns',['bse clearing','indian clearing','nse clearing','groww','growwinv','zerodha','upstox','redemption','mutual fund','kfintech','cams']],
+ ['Interest & Dividends',['ach-cr','ach cr','nach-cr','interest','int.pd','int pd','int.coll','int cr','dividend','div']]
+];
+function kwRe(k){const e=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return k.length<=4?new RegExp('(^|[^a-z0-9])'+e+'($|[^a-z0-9])'):new RegExp(e)}
+const RX=RULES.map(([c,ks])=>[c,ks.map(kwRe)]);
+const IRX=INCOME_RULES.map(([c,ks])=>[c,ks.map(kwRe)]);
+function matchText(desc){
+  return ' '+desc.toLowerCase()
+    .replace(/@[a-z0-9.\-]+/g,' ')
+    .replace(/\b(airtel|paytm|jio|fino|india post|nsdl)\s+payments?\s+bank(\s+(limited|ltd))?/g,' ')
+    .replace(/\b[a-z]{4}0[a-z0-9]{6}\b/g,' ')+' ';
+}
+function ruleCat(t){
+  const s=matchText(t.desc)+(t.alt?matchText(t.alt):'');
+  if(t.type==='credit'){
+    for(const[c,rs] of IRX) if(rs.some(r=>r.test(s))) return c;
+    for(const[c,rs] of RX) if(rs.some(r=>r.test(s))){if(['Shopping','Food & Dining','Groceries','Travel','Transport & Fuel','Entertainment & Subscriptions','Bills & Utilities'].includes(c))return 'Refunds & Cashback';if(c==='Self Transfer')return c;break}
+    return 'Money Received';
+  }
+  for(const[c,rs] of RX) if(rs.some(r=>r.test(s))) return c;
+  return null;
+}
+
+/* ---------- merchant extraction ---------- */
+const WORD_NOISE=new Set('upi dr cr p2a p2m p2p pos imps neft rtgs ach nach mmt inb ib bil onl ecom vps vin ipay payment payments txn ref to from by for transfer trf mob mb via bbps sent using paid received collect request remarks na null none ph on upiintent intent mandate the d c ft ift tpt'.split(' '));
+const TOKEN_NOISE=/^(yes bank( limited| ltd)?|state bank of india|hdfc bank( ltd)?|icici bank( ltd)?|axis bank( ltd)?|kotak mahindra bank( ltd)?|(airtel|paytm|jio|fino|india post) payments? bank( limited| ltd)?|bank of baroda|punjab national bank|canara bank|union bank of india|idfc first bank( ltd)?|indusind bank( ltd)?|federal bank( ltd)?|au small finance bank( ltd)?|ybl|okaxis|okhdfcbank|oksbi|okicici|ibl|axl|apl|yesb|sbin|hdfc|icic|utib|kkbk|barb|punb|cnrb|ubin|idib|indb|ioba|bkid|pytm|airp|fdrl|aubl|ratn|idfb|upi)$/i;
+function tidy(t){
+  let s=t.replace(/\b(pvt|private|ltd|limited|llp|inc|technologies|technology|services|solutions|internet|online|commerce|e-?commerce)\b\.?/gi,' ').replace(/[^\w&.' ]+/g,' ').replace(/\s+/g,' ').trim();
+  if(s.replace(/[^a-z]/gi,'').length<2) s=t.trim();
+  s=s.slice(0,30).trim();
+  return s.toLowerCase().replace(/(^|\s)([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+}
+function merchantOf(desc){
+  const low=desc.toLowerCase();
+  if(/outward rem/.test(low))return 'Foreign Remittance'+((desc.match(/\b(USD|EUR|GBP|AED|SGD)\b/)||[])[1]?' ('+desc.match(/\b(USD|EUR|GBP|AED|SGD)\b/)[1]+')':'');
+  if(/credit ?card payment/.test(low)){const l4=(desc.match(/xx\s*(\d{4})/i)||[])[1];return 'Credit Card Payment'+(l4?' ··'+l4:'')}
+  if(/(^|[^a-z])(atm|nwd|atw)([^a-z]|$)|cash wdl|cash withdrawal/.test(low)) return 'ATM Cash';
+  const toks=desc.split(/[\/|\\:*]+|\s-\s|-(?=\S)|\s{2,}/).map(x=>x.trim()).filter(Boolean);
+  for(let t of toks){
+    t=t.replace(/@.*$/,'').trim();
+    if(!t||TOKEN_NOISE.test(t)) continue;
+    if(/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(t)) continue;
+    const words=t.split(/\s+/).map(w=>w.replace(/^[-.,]+|[-.,]+$/g,'')).filter(w=>w&&!/#/.test(w)&&!(w.length>=6&&/\d/.test(w)&&/[a-z]/i.test(w))&&!WORD_NOISE.has(w.toLowerCase())&&!/^[\dX*#.,]+$/i.test(w)&&!/^\d{6,}/.test(w));
+    t=words.join(' ').trim();
+    if(t.replace(/[^a-z]/gi,'').length<3) continue;
+    if(/^(payment|paid|sent|money|transfer)\b/i.test(t)) continue;
+    return tidy(t);
+  }
+  return tidy(desc.replace(/[\d\/\-]+/g,' ').slice(0,30))||'Unknown';
+}
+const mkeyOf=m=>m.toLowerCase().replace(/[^a-z0-9]/g,'');
+
+/* ---------- parsing primitives ---------- */
+const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function mkDate(y,mo,d){if(y<100)y+=2000;if(mo<0||mo>11||d<1||d>31||y<2000||y>2100)return null;const dt=new Date(y,mo,d);return dt.getMonth()===mo?dt:null}
+function parseDate(v){
+  if(v==null||v==='')return null;
+  if(v instanceof Date&&!isNaN(v))return new Date(v.getFullYear(),v.getMonth(),v.getDate());
+  if(typeof v==='number'){if(v>30000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return mkDate(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())}return null}
+  const s=String(v).trim();let m;
+  if((m=s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/)))return mkDate(+m[1],+m[2]-1,+m[3]);
+  if((m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?!\d)/))){let d=+m[1],mo=+m[2]-1;if(mo>11&&d<=12){const x=d;d=mo+1;mo=x-1}return mkDate(+m[3],mo,d)}
+  if((m=s.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\/.,]*([A-Za-z]{3,9})[\s\-\/.,']*(\d{2,4})(?!\d)/))){const mo=MON[m[2].slice(0,3).toLowerCase()];if(mo==null)return null;return mkDate(+m[3],mo,+m[1])}
+  if((m=s.match(/^([A-Za-z]{3,9})[\s\-.]+(\d{1,2}),?[\s\-]+(\d{4})/))){const mo=MON[m[1].slice(0,3).toLowerCase()];if(mo==null)return null;return mkDate(+m[3],mo,+m[2])}
+  return null;
+}
+function parseAmt(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number')return isFinite(v)?v:null;
+  let s=String(v).replace(/₹|INR|Rs\.?|,|\s/gi,'');let neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+  const suf=(s.match(/(cr|dr)\.?$/i)||[])[1];s=s.replace(/(cr|dr)\.?$/i,'');
+  if(s.startsWith('-')){neg=true;s=s.slice(1)}else if(s.startsWith('+'))s=s.slice(1);
+  if(!/^\d+(\.\d+)?$/.test(s))return null;
+  let n=parseFloat(s);if(neg||(suf&&suf.toLowerCase()==='dr'&&false))n=-n;return n;
+}
+function amtSuffix(v){const m=String(v??'').trim().match(/(cr|dr)\.?\)?$/i);return m?(m[1].toLowerCase()==='cr'?'credit':'debit'):null}
+
+/* ---------- table (Excel/CSV) parser ---------- */
+function mapHeader(r){
+  const find=(re,ex)=>r.findIndex(c=>c&&re.test(c)&&!(ex&&ex.test(c)));
+  let date=find(/(txn|tran|transaction|posting|trans)\.?\s*(date|dt)|^date$|^date\b/,/value/);
+  if(date<0)date=find(/date|\bdt\b/,/value/);if(date<0)date=find(/date/);
+  const desc=find(/narration|description|particulars|remarks|details|merchant|payee|transaction info/);
+  const debit=find(/withdraw|debit|\bdr\b|paid out|money out/,/credit|\bcr\b|\/|type/);
+  const credit=find(/deposit|credit|\bcr\b|paid in|money in/,/debit|\bdr\b|\/|type/);
+  const amount=find(/amount|amt/,/balance|withdraw|deposit/);
+  const type=find(/dr\s*\/\s*cr|cr\s*\/\s*dr|^type$|txn type|transaction type|debit\s*\/\s*credit/);
+  const bal=find(/balance|\bbal\b/);
+  if(date<0||desc<0)return null;
+  if(debit<0&&credit<0&&amount<0)return null;
+  return{date,desc,debit,credit,amount,type,bal};
+}
+function parseTable(rows){
+  let map=null,hi=-1;
+  for(let i=0;i<Math.min(rows.length,80);i++){
+    const r=(rows[i]||[]).map(c=>String(c??'').toLowerCase().replace(/\s+/g,' ').trim());
+    const m=mapHeader(r);if(m){map=m;hi=i;break}
+  }
+  if(!map)return[];
+  const out=[];
+  for(let i=hi+1;i<rows.length;i++){
+    const r=rows[i]||[];
+    const d=parseDate(r[map.date]);
+    const desc=String(r[map.desc]??'').replace(/\s+/g,' ').trim();
+    if(!d){
+      // continuation line of a wrapped narration
+      if(out.length&&desc&&!/balance|total/i.test(desc)&&!(map.debit>=0&&parseAmt(r[map.debit]))&&!(map.credit>=0&&parseAmt(r[map.credit])))out[out.length-1].desc+=' '+desc;
+      continue;
+    }
+    let amt=null,type=null;
+    if(map.debit>=0||map.credit>=0){
+      const dr=map.debit>=0?parseAmt(r[map.debit]):null,cr=map.credit>=0?parseAmt(r[map.credit]):null;
+      if(dr)  {amt=Math.abs(dr);type='debit'}
+      else if(cr){amt=Math.abs(cr);type='credit'}
+      else if(map.amount>=0){const a=parseAmt(r[map.amount]);if(a){amt=Math.abs(a);type=a<0?'debit':'credit'}}
+    }else{
+      const raw=r[map.amount];const a=parseAmt(raw);
+      if(a){amt=Math.abs(a);
+        const t=map.type>=0?String(r[map.type]).toLowerCase():'';
+        if(/cr|credit|deposit/.test(t))type='credit';else if(/dr|debit|withdraw/.test(t))type='debit';
+        else type=amtSuffix(raw)||(a<0?'debit':'credit');
+      }
+    }
+    if(!amt||!type)continue;
+    if(/^(opening|closing) balance/i.test(desc))continue;
+    out.push({date:d,desc:desc||'(no description)',amount:amt,type,bal:map.bal>=0?parseAmt(r[map.bal]):null});
+  }
+  return out;
+}
+
+/* ---------- PDF parser ---------- */
+const DATE_START=/^(?:\d{1,4}\s+)?(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[\s\-\/]?[A-Za-z]{3,9}[\s\-\/,']*\d{2,4}|\d{4}-\d{2}-\d{2})(?!\d)/;
+const AMT_CELL=/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{1,2}\s*\(?(?:cr|dr)?\.?\)?$/i;
+const AMT_ANY=/-?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}(?:\s?(?:cr|dr)\b)?/gi;
+async function pdfToLines(buf,password){
+  if(!window.pdfjsLib)throw new Error('PDF reader failed to load — check your connection and reload.');
+  try{pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js'}catch(e){}
+  const doc=await pdfjsLib.getDocument({data:buf,password:password||undefined,isEvalSupported:false}).promise;
+  const lines=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p);const tc=await page.getTextContent();
+    const items=tc.items.filter(it=>it.str&&it.str.trim()).map(it=>({x:it.transform[4],y:it.transform[5],w:it.width||0,s:it.str}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const groups=[];
+    for(const it of items){const g=groups.find(g=>Math.abs(g.y-it.y)<=3);if(g)g.items.push(it);else groups.push({y:it.y,items:[it]})}
+    groups.sort((a,b)=>b.y-a.y);
+    for(const g of groups){
+      g.items.sort((a,b)=>a.x-b.x);
+      const cells=[];
+      for(const it of g.items){
+        const last=cells[cells.length-1];
+        if(last&&it.x-(last.x+last.w)<6){last.s+=(it.x-(last.x+last.w)>0.8&&!last.s.endsWith(' ')?' ':'')+it.s;last.w=it.x+it.w-last.x}
+        else cells.push({x:it.x,w:it.w,s:it.s})
+      }
+      cells.forEach(c=>c.s=c.s.replace(/\s+/g,' ').trim());
+      lines.push({page:p,y:g.y,cells:cells.filter(c=>c.s),text:cells.map(c=>c.s).join('  ').trim()});
+    }
+  }
+  return lines;
+}
+function parsePdfLines(lines){
+  const ents=[];let cols={},openBal=null;
+  const STOP=/(opening|closing)\s+balance|statement\s+summary|page\s*\d+\s*(of|\/)\s*\d+|^page\s*\d+$|brought\s+forward|carried\s+forward|computer[\s-]generated|end of statement|registered office|abbreviations|^total\b|grand total|transaction total|this is a system|legends?\s*:/i;
+  for(const ln of lines){
+    const t=ln.text;const low=t.toLowerCase();
+    if(/date/.test(low)&&/(withdraw|debit|\bdr\b)/.test(low)&&/(deposit|credit|\bcr\b)/.test(low)){
+      ents.push({k:'break'});cols={known:true};
+      for(const c of ln.cells){const s=c.s.toLowerCase(),cx=c.x+c.w/2;
+        if(/withdraw|debit|\bdr\b/.test(s)&&!/credit|deposit/.test(s))cols.debit=cx;
+        else if(/deposit|credit|\bcr\b/.test(s)&&!/debit|withdraw/.test(s))cols.credit=cx;
+        if(/balance/.test(s))cols.bal=cx}
+      continue;
+    }
+    if(/opening balance|balance b\/f|brought forward/i.test(t)){const a=[...t.matchAll(AMT_ANY)];if(a.length&&openBal==null&&!ents.some(e=>e.k==='date'))openBal=parseAmt(a[a.length-1][0]);ents.push({k:'break'});continue}
+    const dm=t.match(DATE_START);
+    const date=dm?parseDate(dm[1]):null;
+    if(!date&&STOP.test(t)){ents.push({k:'break'});continue}
+    let amts=[],descParts=[],mark=null;
+    ln.cells.forEach((c,ci)=>{
+      const toks=c.s.split(/\s+/);
+      if(/^(dr|cr)\.?$/i.test(c.s)){mark=/^d/i.test(c.s)?'debit':'credit';return}
+      if(AMT_CELL.test(c.s)){amts.push({v:Math.abs(parseAmt(c.s)),x:c.x+c.w/2,sfx:amtSuffix(c.s)});return}
+      if(toks.length>1&&toks.every(k=>AMT_CELL.test(k)||/^(cr|dr)$/i.test(k))){
+        const n=toks.filter(k=>AMT_CELL.test(k));n.forEach((k,j)=>amts.push({v:Math.abs(parseAmt(k)),x:c.x+c.w*(j+0.5)/n.length,sfx:amtSuffix(k)}));return}
+      let s=c.s;
+      if(ci===0&&dm){s=s.replace(DATE_START,'').trim()}
+      if(!s||parseDate(s)&&s.length<=12||/^[\dX*]{8,}$/i.test(s)||/^\d{1,5}$/.test(s))return;
+      descParts.push(s);
+    });
+    if(!amts.length&&ln.cells.length<=2){
+      const ms=[...t.matchAll(AMT_ANY)];
+      if(ms.length&&date){const tail=t.slice(ms[0].index);if(tail.replace(AMT_ANY,'').trim().length<6){amts=ms.map(m=>({v:Math.abs(parseAmt(m[0])),x:null,sfx:amtSuffix(m[0])}));descParts=[t.slice(0,ms[0].index).replace(DATE_START,'').trim()]}}
+    }
+    if(date)ents.push({k:'date',date,page:ln.page,y:ln.y,own:descParts,pre:[],post:[],amts,mark,cols:{...cols}});
+    else if(descParts.length||amts.length)ents.push({k:'text',page:ln.page,y:ln.y,parts:descParts,amts,mark});
+  }
+  // group lines into visual blocks (rows of one transaction sit closer together than separate transactions)
+  const gaps=[];for(let i=1;i<ents.length;i++){const a=ents[i-1],b=ents[i];if(a.k!=='break'&&b.k!=='break'&&a.page===b.page){const g=a.y-b.y;if(g>0.5)gaps.push(g)}}
+  gaps.sort((a,b)=>a-b);const minGap=gaps.length?gaps[Math.floor(gaps.length*0.1)]:10;const thr=minGap*1.3;
+  const blocks=[];let blk=null;
+  for(const e of ents){
+    if(e.k==='break'){blk=null;continue}
+    if(!blk||blk.page!==e.page||blk.lastY-e.y>thr){blk={page:e.page,items:[]};blocks.push(blk)}
+    blk.items.push(e);blk.lastY=e.y;
+  }
+  for(const b of blocks){
+    const ds=b.items.filter(x=>x.k==='date');if(!ds.length)continue;
+    let cur=null;
+    b.items.forEach(x=>{
+      if(x.k==='date'){cur=x;return}
+      const T=cur||ds[0];const before=!cur;
+      if(x.parts.join(' ').length<200)(before?T.pre:T.post).push(...x.parts);
+      if(!T.amts.length&&x.amts.length)T.amts=x.amts;
+      if(!T.mark&&x.mark)T.mark=x.mark;
+    });
+  }
+  const raw=ents.filter(e=>e.k==='date'&&e.amts.length).map(e=>{const parts=[...e.pre,...e.own,...e.post];return{date:e.date,desc:parts,alt:parts.join(''),amts:e.amts,mark:e.mark,cols:e.cols}});
+  // resolve amount, balance and direction
+  const items=raw.map(r=>{
+    const c=r.cols;let a=r.amts.slice();let bal=null;
+    const hasBal=c.known?c.bal!=null:a.length>=2;
+    if(hasBal&&a.length>=2){bal=a.pop().v}
+    else if(hasBal&&a.length===1&&c.bal!=null&&a[0].x!=null&&c.debit!=null&&Math.abs(a[0].x-c.bal)<Math.min(Math.abs(a[0].x-c.debit),Math.abs(a[0].x-(c.credit??1e9))))return null;
+    a=a.filter(x=>x.v>0);if(!a.length)return null;
+    const pick=a[a.length-1];let colType=null;
+    if(c.debit!=null&&c.credit!=null&&pick.x!=null)colType=Math.abs(pick.x-c.debit)<Math.abs(pick.x-c.credit)?'debit':'credit';
+    return{date:r.date,desc:r.desc.join(' ').replace(/\s+/g,' ').trim()||'(no description)',alt:r.alt,amount:pick.v,bal,colType,mark:r.mark,sfx:pick.sfx};
+  }).filter(Boolean);
+  const close=(a,b)=>Math.abs(a-b)<0.015;
+  let fw=0,bw=0;
+  for(let i=0;i<items.length;i++){const b=items[i].bal;if(b==null)continue;
+    if(i>0&&items[i-1].bal!=null&&close(Math.abs(b-items[i-1].bal),items[i].amount))fw++;
+    if(i<items.length-1&&items[i+1].bal!=null&&close(Math.abs(b-items[i+1].bal),items[i].amount))bw++}
+  const dir=bw>fw?-1:1;
+  return items.map((it,i)=>{
+    let type=null;const j=i-dir;let ref=items[j]?.bal;
+    if(ref==null&&dir===1&&i===0)ref=openBal;
+    if(ref!=null&&it.bal!=null){const d=it.bal-ref;if(close(Math.abs(d),it.amount))type=d<0?'debit':'credit'}
+    if(!type)type=it.mark||it.colType||it.sfx;
+    if(!type)type=/\b(cr|credit|deposit|salary|refund|received|reversal|interest|cashback)\b/i.test(it.desc)?'credit':'debit';
+    return{date:it.date,desc:it.desc,alt:it.alt,amount:it.amount,type,bal:it.bal};
+  });
+}
+
+/* ---------- state ---------- */
+let TX=[];const seen=new Set();let SEQ=0;
+let userRules=load('mm.rules.v1')||{};let aiRules=load('mm.ai.v1')||{};
+const view={month:'all',cat:'all',q:'',limit:120};
+let locked=[];let unreadable=[];let files=[];
+let sampleFn=null;
+
+function categorize(t){
+  const key=t.type+':'+t.mkey;
+  if(userRules[key]){t.cat=userRules[key];t.src='you';return}
+  if(aiRules[key]){t.cat=aiRules[key];t.src='ai';return}
+  const c=ruleCat(t);
+  if(c&&!(t.type==='credit'&&c==='Money Received')){t.cat=c;t.src='rule';return}
+  if(t.type==='credit'){t.cat='Money Received';t.src='default';return}
+  const s=t.desc.toLowerCase();
+  t.cat=/p2m/.test(s)?'Local Shops & Vendors':/pos\b|ecom/.test(s)?'Other':/\b(upi|imps|neft|rtgs|mmt|ift|trf|transfer|p2a|fund)\b/.test(s)?'Transfers to People':'Other';
+  t.src='default';
+}
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const BANK_NAMES=[['state bank of india','SBI'],['axis bank','Axis Bank'],['statement of axis','Axis Bank'],['idfc first','IDFC First'],['idfc','IDFC First'],['hdfc bank','HDFC Bank'],['icici bank','ICICI Bank'],['kotak','Kotak'],['bank of baroda','Bank of Baroda'],['punjab national','PNB'],['canara bank','Canara Bank'],['union bank','Union Bank'],['yes bank','Yes Bank'],['indusind','IndusInd'],['federal bank','Federal Bank'],['au small finance','AU Bank'],['rbl bank','RBL Bank'],['idbi','IDBI Bank'],['bank of india','Bank of India'],['indian overseas','IOB'],['indian bank','Indian Bank'],['central bank of india','Central Bank'],['bank of maharashtra','Bank of Maharashtra'],['bandhan','Bandhan Bank'],['equitas','Equitas'],['ujjivan','Ujjivan'],['dbs bank','DBS'],['standard chartered','Standard Chartered'],['hsbc','HSBC'],['citibank','Citibank'],['paytm payments','Paytm Bank'],['airtel payments','Airtel Bank'],['india post payments','IPPB'],['jupiter','Jupiter'],['fi money','Fi'],['slice','slice'],['sbi','SBI'],['hdfc','HDFC Bank'],['icici','ICICI Bank'],['axis','Axis Bank']];
+const IFSC_BANK={utib:'Axis Bank',idfb:'IDFC First',hdfc:'HDFC Bank',icic:'ICICI Bank',sbin:'SBI',kkbk:'Kotak',barb:'Bank of Baroda',punb:'PNB',cnrb:'Canara Bank',ubin:'Union Bank',yesb:'Yes Bank',indb:'IndusInd',fdrl:'Federal Bank',aubl:'AU Bank',ratn:'RBL Bank',ibkl:'IDBI Bank',bkid:'Bank of India',ioba:'IOB',idib:'Indian Bank',cbin:'Central Bank',mahb:'Bank of Maharashtra',bdbl:'Bandhan Bank',esfb:'Equitas',dbss:'DBS',scbl:'Standard Chartered',hsbc:'HSBC',citi:'Citibank',pytm:'Paytm Bank',airp:'Airtel Bank',ipos:'IPPB'};
+function detectAccount(head,fname){
+  const low=' '+head.toLowerCase()+' ';let bank=null,last4=null;
+  const ifsc=head.match(/ifsc[^A-Za-z0-9]{0,12}([A-Za-z]{4})0[A-Za-z0-9]{6}/i);
+  if(ifsc&&IFSC_BANK[ifsc[1].toLowerCase()])bank=IFSC_BANK[ifsc[1].toLowerCase()];
+  if(!bank){let best=1e9;for(const[k,n] of BANK_NAMES){const i=low.search(new RegExp('[^a-z]'+k.replace(/ /g,'\\s+')+'[^a-z]'));if(i>=0&&i<best){best=i;bank=n}}}
+  if(!bank){const f=' '+fname.toLowerCase()+' ';for(const[k,n] of BANK_NAMES)if(f.includes(k.split(' ')[0])&&k.split(' ')[0].length>3){bank=n;break}}
+  const an=head.match(/(?:a\/c|acct|account)\s*(?:no|number|num|#)?\.?\s*(?:of\s+[a-z ]+?)?[:\-]?\s*([0-9Xx*]{6,22})/i);
+  if(an){const d=an[1].replace(/\D/g,'');if(d.length>=4)last4=d.slice(-4)}
+  if(!last4){const m=fname.match(/[xX*]{2,}(\d{4})/)||fname.match(/(?:^|\D)(\d{4})(?=\D*\.\w+$)/);if(m)last4=m[1]}
+  if(!bank&&!last4)return fname.replace(/\.\w+$/,'').slice(0,28);
+  return (bank||'Account')+(last4?' ··'+last4:'');
+}
+function linkTransfers(){
+  for(const t of TX)t.link=null;
+  if(new Set(TX.map(t=>t.acct)).size<2)return;
+  const cre=TX.filter(t=>t.type==='credit');const used=new Set();
+  for(const d of TX){if(d.type!=='debit')continue;
+    const c=cre.find(c=>!used.has(c.id)&&c.acct!==d.acct&&Math.abs(c.amount-d.amount)<0.01&&Math.abs(c.date-d.date)<=3*864e5);
+    if(!c)continue;used.add(c.id);d.link=c.id;c.link=d.id;
+    for(const x of [d,c])if(x.src!=='you'){x.cat='Self Transfer';x.src='link'}}
+}
+function addTx(list,fname){
+  const counts={};let added=0;const acct=list.acct||fname;
+  for(const r of list){
+    const base=[acct,ymd(r.date),r.type,r.amount.toFixed(2),r.desc.toLowerCase().replace(/\s+/g,' ').slice(0,60)].join('|');
+    counts[base]=(counts[base]||0)+1;const id=base+'#'+counts[base];
+    if(seen.has(id))continue;seen.add(id);
+    const merchant=merchantOf(r.desc);
+    const t={id,date:r.date,desc:r.desc,alt:r.alt,amount:Math.round(r.amount*100)/100,type:r.type,bal:r.bal,merchant,mkey:mkeyOf(merchant)||'unknown',file:fname,acct,seq:++SEQ};
+    categorize(t);TX.push(t);added++;
+  }
+  TX.sort((a,b)=>b.date-a.date||b.seq-a.seq);linkTransfers();
+  return added;
+}
+function recategorize(){TX.forEach(categorize);linkTransfers()}
+
+/* ---------- file reading ---------- */
+async function readSheet(f){
+  const isText=/\.(csv|txt)$/i.test(f.name);
+  const wb=isText?XLSX.read(await f.text(),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array'});
+  let best=[];
+  let head='';
+  for(const n of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});const tx=parseTable(rows);if(tx.length>best.length){best=tx;head=rows.slice(0,40).map(r=>r.join(' ')).join('\n')}}
+  best.acct=detectAccount(head,f.name);
+  return best;
+}
+async function readPdf(f,pw){
+  const buf=new Uint8Array(await f.arrayBuffer());
+  const lines=await pdfToLines(buf,pw);
+  const tx=parsePdfLines(lines);
+  let hi=lines.findIndex(l=>/date/i.test(l.text)&&/(debit|withdraw|\bdr\b)/i.test(l.text)&&/(credit|deposit|\bcr\b)/i.test(l.text));if(hi<0)hi=60;
+  tx.acct=detectAccount(lines.slice(0,Math.max(hi,12)).map(l=>l.text).join('\n'),f.name);
+  if(tx.length<3&&lines.length>8)unreadable.push({name:f.name,lines,acct:tx.acct});
+  return tx;
+}
+async function handleFiles(list,pw){
+  list=[...list];if(!list.length)return;
+  const st=$('#status');const msgs=[];const stillLocked=[];
+  for(const f of list){
+    st.innerHTML='<span class="spin"></span>Reading '+esc(f.name)+'…';
+    try{
+      if(/\.pdf$/i.test(f.name)&&!window.pdfjsLib)throw new Error('PDF reader not loaded');
+      if(!/\.pdf$/i.test(f.name)&&!window.XLSX)throw new Error('Spreadsheet reader not loaded');
+      const tx=/\.pdf$/i.test(f.name)?await readPdf(f,pw):await readSheet(f);
+      const n=addTx(tx,f.name);
+      if(tx.length){files.push(f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+tx.length+' transactions'+(n<tx.length?' ('+(tx.length-n)+' duplicates skipped)':'')+'</span>')}
+      else msgs.push('<span class="err">✗ '+esc(f.name)+": couldn't find transactions in this layout.</span>");
+    }catch(e){
+      if(e&&e.name==='PasswordException'){stillLocked.push(f);if(e.code===2)msgs.push('<span class="err">✗ Wrong password for '+esc(f.name)+'</span>')}
+      else msgs.push('<span class="err">✗ '+esc(f.name)+': '+esc(e.message||e)+'</span>');
+    }
+  }
+  locked=stillLocked;
+  $('#pwbox').hidden=!locked.length;
+  if(locked.length){$('#pwmsg').textContent='🔐 '+locked.map(f=>f.name).join(', ')+' '+(locked.length>1?'are':'is')+' password-protected';$('#pw').value='';$('#pw').focus()}
+  st.innerHTML=msgs.join('<br>');
+  showUnreadable();
+  render();
+}
+function showUnreadable(){
+  if(!unreadable.length)return;
+  const st=$('#status');
+  const box=document.createElement('div');box.style.marginTop='8px';
+  if(sampleFn){box.innerHTML='<button class="btn small" id="aiRead">✨ Let Claude read '+esc(unreadable.map(u=>u.name).join(', '))+'</button>';st.appendChild(box);$('#aiRead').onclick=aiReadPdf}
+  else{box.innerHTML='<span class="tip">Try downloading this statement as Excel/CSV from net banking instead.</span>';st.appendChild(box)}
+}
+
+/* ---------- Claude helpers ---------- */
+(async()=>{for(let i=0;i<20;i++){if(window.claude&&window.claude.use){try{sampleFn=await window.claude.use('sample')}catch(e){sampleFn=null}break}await new Promise(r=>setTimeout(r,250))}
+  if(sampleFn){render();if(unreadable.length){$('#status').querySelectorAll('div').forEach(d=>d.remove());showUnreadable()}}})();
+function pickArray(v){if(Array.isArray(v))return v;if(v&&typeof v==='object'){for(const k in v){if(Array.isArray(v[k]))return v[k]}}if(typeof v==='string'){const m=v.match(/\[[\s\S]*\]/);if(m)try{return JSON.parse(m[0])}catch(e){}}return null}
+async function askJSON(prompt){
+  let out;
+  if(typeof sampleFn.json==='function'){out=await sampleFn.json(prompt,{modelTier:'default'})}
+  else{out=(await sampleFn(prompt,{modelTier:'default'})).text}
+  if(out&&out.text&&!Array.isArray(out))out=out.text;
+  return pickArray(out);
+}
+function aiErr(e){if(e&&e.code==='not_granted'){sampleFn=null;render();toast('Claude access was not allowed.')}else if(e&&e.code==='rate_limited')toast('Claude is busy — try again in a minute.');else toast('Claude could not finish: '+((e&&e.message)||'error'))}
+
+async function aiCategorize(){
+  const btn=$('#aibtn');
+  const groups={};
+  for(const t of TX){if(t.src!=='default')continue;const k=t.type+':'+t.mkey;(groups[k]=groups[k]||{k,type:t.type,merchant:t.merchant,desc:t.desc,n:0,sum:0});groups[k].n++;groups[k].sum+=t.amount}
+  const list=Object.values(groups).sort((a,b)=>b.sum-a.sum).slice(0,240);
+  if(!list.length)return;
+  btn.disabled=true;let done=0,changed=0;
+  try{
+    for(let s=0;s<list.length;s+=60){
+      const batch=list.slice(s,s+60);
+      btn.innerHTML='<span class="spin"></span>Claude is sorting '+(s+1)+'–'+(s+batch.length)+' of '+list.length;
+      const prompt='You categorize transactions from an Indian bank statement.\n'+
+        'Categories for money going OUT: '+OUT_CATS.join(' | ')+'\n'+
+        'Categories for money coming IN: '+IN_CATS.join(' | ')+'\n'+
+        'Guidance: UPI/IMPS/NEFT payments to an individual person\'s name with no other clue = "Transfers to People". Small shops, kirana, chemists, petrol pumps etc. should get their real category when the name makes it reasonably clear. "Local Shops & Vendors" for UPI P2M payments to small local merchants whose type is unclear. "Self Transfer" for moving money between the person\'s own accounts or wallets. Use "Other" only if there is genuinely no clue. For IN items use only IN categories; for OUT items only OUT categories.\n'+
+        'Reply with ONLY a JSON array, one object per item: [{"i":0,"category":"..."}]\n\nItems:\n'+
+        batch.map((g,i)=>i+'. ['+(g.type==='debit'?'OUT':'IN')+'] '+g.merchant+' — "'+g.desc.slice(0,140).replace(/"/g,"'")+'" ('+g.n+' txn, ₹'+Math.round(g.sum)+')').join('\n');
+      const arr=await askJSON(prompt);
+      if(arr)for(const r of arr){const g=batch[+r.i];if(!g||!CATS[r.category])continue;const ok=CATS[r.category].neutral||(g.type==='credit'?!!CATS[r.category].inc:!CATS[r.category].inc);if(!ok)continue;aiRules[g.k]=r.category;changed++}
+      done+=batch.length;
+    }
+    save('mm.ai.v1',aiRules);recategorize();render();
+    toast('Claude reviewed '+done+' merchants and sorted '+changed+'. Tap any category to correct it.');
+  }catch(e){aiErr(e)}
+  finally{btn.disabled=false;btn.textContent='✨ Ask Claude to categorize'}
+}
+async function aiReadPdf(){
+  const b=$('#aiRead');if(b)b.disabled=true;
+  const st=$('#status');const msgs=[];
+  try{
+    for(const u of unreadable.splice(0)){
+      const text=u.lines.map(l=>l.cells.map(c=>c.s).join(' | ')).filter(Boolean);
+      const all=[];
+      for(let s=0;s<text.length;s+=170){
+        st.innerHTML='<span class="spin"></span>Claude is reading '+esc(u.name)+' (part '+(Math.floor(s/170)+1)+' of '+Math.ceil(text.length/170)+')…';
+        const prompt='Extract every transaction from this bank statement text (cells separated by " | "). Skip opening/closing balance, totals and summary rows. Dates are day-first (Indian format). Use the balance column, if any, to decide whether each row is money out (debit) or money in (credit).\nReply with ONLY a JSON array: [{"date":"YYYY-MM-DD","description":"...","amount":123.45,"type":"debit"|"credit"}]. If there are no transactions reply [].\n\n'+text.slice(s,s+170).join('\n');
+        const arr=await askJSON(prompt);
+        if(arr)for(const r of arr){const d=parseDate(r.date);const a=Math.abs(parseFloat(r.amount));if(d&&a&&(r.type==='debit'||r.type==='credit'))all.push({date:d,desc:String(r.description||'').slice(0,200),amount:a,type:r.type,bal:null})}
+      }
+      all.acct=u.acct;const n=addTx(all,u.name);if(n)files.push(u.name);
+      msgs.push(n?'<span class="ok">✓ '+esc(u.name)+': Claude found '+n+' transactions</span>':'<span class="err">✗ '+esc(u.name)+': no transactions found</span>');
+    }
+  }catch(e){aiErr(e)}
+  st.innerHTML=msgs.join('<br>');render();
+}
+
+/* ---------- UI state ---------- */
+Object.assign(view,{acct:'all',keep:load('mm.keep')!==false,v:'overview',type:'all',method:'all',sort:'new',mkey:null,mname:'',limit:80,exclCC:false,showUpload:false});
+const VIEWS={overview:'Overview',categories:'Categories',transactions:'Transactions',insights:'Insights'};
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const fullDate=d=>d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const C=c=>CATS[c]||CATS.Other;
+const avatar=(c,cls)=>'<span class="av '+(cls||'')+'" style="background:color-mix(in srgb,'+C(c).c+' 16%,transparent);color:'+C(c).c+'">'+C(c).e+'</span>';
+const inrC=n=>{const a=Math.abs(n),sg=n<0?'−':'';return a>=1e7?sg+'₹'+(a/1e7).toFixed(2)+' Cr':a>=1e5?sg+'₹'+(a/1e5).toFixed(2)+' L':inr(n)};
+const money=(t,dec)=>(t.type==='debit'?'−':'+')+(dec?inr2(t.amount):inr(t.amount));
+
+/* ---------- transaction details from the narration ---------- */
+const BANKMAP={yesb:'Yes Bank',utib:'Axis Bank',hdfc:'HDFC Bank',icic:'ICICI Bank',sbin:'State Bank of India',idfb:'IDFC First Bank',bkid:'Bank of India',barb:'Bank of Baroda',punb:'Punjab National Bank',kkbk:'Kotak Mahindra Bank',cnrb:'Canara Bank',ubin:'Union Bank of India',fdrl:'Federal Bank',ioba:'Indian Overseas Bank',pytm:'Paytm Payments Bank',airp:'Airtel Payments Bank',ipos:'India Post Payments Bank',indb:'IndusInd Bank',citi:'Citibank',ratn:'RBL Bank',aubl:'AU Small Finance Bank',idib:'Indian Bank',maha:'Bank of Maharashtra',jaka:'J&K Bank'};
+function tidyBank(s){s=s.replace(/\b(limited|ltd|ybs|india ltd)\b\.?/gi,' ').replace(/\s+/g,' ').trim();return s.toLowerCase().replace(/(^|\s)([a-z])/g,(m,a,b)=>a+b.toUpperCase()).replace(/\bOf\b/g,'of').replace(/\b(Hdfc|Icici|Sbi|Idfc|Rbl|Au|Pnb)\b/g,x=>x.toUpperCase())}
+function details(t){
+  if(t._det)return t._det;
+  const d=t.desc,low=d.toLowerCase();
+  let method='Other',sub='';
+  if(/(^|[^a-z])upi([^a-z]|$)/.test(low)){method='UPI';sub=/p2m/.test(low)?'Paid to a merchant':/p2a|p2p/.test(low)?(t.type==='debit'?'Sent to a person':'Received from a person'):'';if(/mand|autopay/.test(low))sub='UPI AutoPay'}
+  else if(/(^|[^a-z])neft([^a-z]|$)/.test(low))method='NEFT';
+  else if(/(^|[^a-z])(imps|mmt)([^a-z]|$)/.test(low))method='IMPS';
+  else if(/(^|[^a-z])rtgs([^a-z]|$)/.test(low))method='RTGS';
+  else if(/(^|[^a-z])(ach|nach|ecs)([^a-z]|$)/.test(low))method='Auto-debit';
+  else if(/(^|[^a-z])(atm|nwd|atw|cwdr)([^a-z]|$)|cash wdl/.test(low))method='ATM';
+  else if(/(^|[^a-z])(pos|pur|ecom|vps|vin)([^a-z]|$)|debit card/.test(low))method='Debit card';
+  else if(/outward rem|inward rem|swift/.test(low))method='Intl. remittance';
+  else if(/credit ?card payment/.test(low))method='Card bill';
+  else if(/int\.?pd|interest/.test(low))method='Interest';
+  else if(/charges|fee|gst|chrg/.test(low))method='Bank charge';
+  else if(/bbps|billpay|(^|[^a-z])bil([^a-z]|$)/.test(low))method='Bill pay';
+  else if(/cheque|chq|clg/.test(low))method='Cheque';
+  let ref=null,m;
+  if((m=d.match(/ref#?\s*[:\-]?\s*([A-Z0-9]{6,})/i))||(m=d.match(/(?:^|[^\d])(\d{12})(?!\d)/))||(m=d.match(/\b([A-Z]{4}[A-Z0-9]*\d[A-Z0-9]{6,})\b/))||(m=d.match(/(?:^|[^\d])(\d{9,18})(?!\d)/)))ref=m[1];
+  const vpa=(d.match(/[a-z0-9.\-_]{2,}@[a-z]{2,}/i)||[])[0]||null;
+  let bank=null;
+  const ifsc=d.match(/\b([A-Z]{4})0[A-Z0-9]{6}\b/);
+  const bm=d.match(/(?:^|\/)\s*([A-Za-z .&]*?(?:bank|payments|small finance)[A-Za-z .]*?)\s*(?:\/|$)/i);
+  if(bm&&bm[1].replace(/[^a-z]/gi,'').length>4)bank=tidyBank(bm[1]);
+  else if(ifsc&&BANKMAP[ifsc[1].toLowerCase()])bank=BANKMAP[ifsc[1].toLowerCase()];
+  else for(const tok of d.split(/[\/\-]/)){const k=tok.trim().toLowerCase();if(BANKMAP[k]){bank=BANKMAP[k];break}}
+  return t._det={method,sub,ref,vpa,bank};
+}
+
+/* ---------- derived data ---------- */
+function isSpend(t){return t.type==='debit'&&t.cat!=='Investments'&&!C(t.cat).neutral&&!(view.exclCC&&t.cat==='Credit Card Bill')}
+const inAcct=t=>view.acct==='all'||t.acct===view.acct;
+const SC=()=>TX.filter(inAcct);
+const accounts=()=>[...new Set(TX.map(t=>t.acct))];
+const shortAcct=a=>a.replace(/ Bank\b/,'');
+const inPeriod=t=>inAcct(t)&&(view.month==='all'||ym(t.date)===view.month);
+const allMonths=()=>[...new Set(SC().map(t=>ym(t.date)))].sort();
+function periodLabel(){if(view.month!=='all')return ymLabel(view.month);const m=allMonths();return m.length?ymLabel(m[0])+(m.length>1?' – '+ymLabel(m[m.length-1]):''):''}
+function stats(P){
+  const inT=P.filter(t=>t.type==='credit'&&!C(t.cat).neutral),outT=P.filter(t=>t.type==='debit'&&!C(t.cat).neutral);
+  const sum=a=>a.reduce((s,t)=>s+t.amount,0);
+  const spendTx=P.filter(isSpend);
+  const dates=P.map(t=>+t.date);const days=dates.length?Math.max(1,Math.round((Math.max(...dates)-Math.min(...dates))/864e5)+1):1;
+  return{inS:sum(inT),inN:inT.length,out:sum(outT),spendTx,spent:sum(spendTx),inv:sum(P.filter(t=>t.type==='debit'&&t.cat==='Investments')),days};
+}
+function groupBy(list,keyFn){const g={};for(const t of list){const k=keyFn(t);(g[k]=g[k]||{k,s:0,n:0,items:[]});g[k].s+=t.amount;g[k].n++;g[k].items.push(t)}return Object.values(g).sort((a,b)=>b.s-a.s)}
+
+/* ---------- navigation ---------- */
+function go(v,opts){
+  if(!VIEWS[v])v='overview';
+  view.v=v;if(opts)Object.assign(view,opts);
+  try{if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}catch(e){}
+  render();window.scrollTo({top:0});
+}
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==view.v){view.v=v;render()}});
+
+/* ---------- main render ---------- */
+function render(){
+  const has=TX.length>0;
+  const showUp=!has||view.showUpload||locked.length>0||unreadable.length>0;
+  $('#uploadCard').hidden=!showUp;
+  $('#uploadCard').classList.toggle('full',!has);
+  $('#welcome').hidden=has;$('#feats').hidden=has;$('#upClose').hidden=!has;
+  $('#demo').parentElement.hidden=has;
+  $('#tabbar').hidden=!has;$('#month').hidden=!has;$('#addBtn').hidden=!has;
+  document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.classList.toggle('on',has&&b.dataset.v===view.v));
+  $('#vtitle').textContent=has?VIEWS[view.v]:'Money Map';
+  for(const k in VIEWS)$('#v-'+k).hidden=!has||k!==view.v;
+  if(!has){$('#sidefiles').textContent='';$('#acctbar').hidden=true;persist();return}
+  const months=allMonths();
+  if(view.month!=='all'&&!months.includes(view.month))view.month='all';
+  $('#month').innerHTML='<option value="all">All '+months.length+' months</option>'+months.slice().reverse().map(m=>'<option value="'+m+'">'+esc(ymLabel(m))+'</option>').join('');
+  $('#month').value=view.month;
+  $('#sidefiles').innerHTML=accounts().map(a=>'🏦 '+esc(a)).join('<br>')+'<br>'+TX.length+' transactions';
+  const accs=accounts();if(view.acct!=='all'&&!accs.includes(view.acct))view.acct='all';
+  const ab=$('#acctbar');ab.hidden=accs.length<2;
+  if(accs.length>1){ab.innerHTML='<button class="chip'+(view.acct==='all'?' on':'')+'" data-acct="all">All accounts</button>'+accs.map(a=>'<button class="chip'+(view.acct===a?' on':'')+'" data-acct="'+esc(a)+'">🏦 '+esc(a)+'</button>').join('');
+    ab.querySelectorAll('[data-acct]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acct;view.limit=80;render()})}
+  ({overview:renderOverview,categories:renderCategories,transactions:renderTx,insights:renderInsights})[view.v]();
+  persist();
+}
+function periodLabelAll(m){return m.length?ymLabel(m[0])+(m.length>1?' – '+ymLabel(m[m.length-1]):''):''}
+
+/* ---------- overview ---------- */
+function renderOverview(){
+  const P=TX.filter(inPeriod);const S=stats(P);const net=S.inS-S.out;
+  const cats=groupBy(S.spendTx,t=>t.cat);
+  const uncAll=TX.filter(t=>t.src==='default');
+  let h='';
+  h+='<div class="hero"><div class="k">Spent · '+esc(periodLabel())+(accounts().length>1?' · '+esc(view.acct==='all'?'All accounts':view.acct):'')+'</div><div class="big num">'+inr(S.spent)+'</div><div class="hs">≈ '+inr(S.spent/S.days)+' a day · '+S.spendTx.length+' payments</div>'+
+     '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
+     '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
+     '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
+  if(sampleFn&&uncAll.length){
+    const s=P.filter(t=>t.src==='default'&&t.type==='debit').reduce((a,t)=>a+t.amount,0);
+    h+='<div class="card aibar" id="aibar"><p><b>'+uncAll.length+' transactions</b> are filed under a default category'+(s?' ('+inr(s)+' this period)':'')+'. Claude can read the names and sort them properly.</p><button class="ibtn" id="aibtn">✨ Ask Claude to categorize</button></div>';
+  }
+  h+='<div class="g2 wide"><div class="card"><div class="chead"><h3>Where your money went</h3><button class="link" data-go="categories">All categories →</button></div><div class="donutbox"><svg id="donut" viewBox="0 0 200 200"></svg><div class="leg">'+
+     (cats.length?cats.slice(0,7).map(g=>'<button class="lg" data-cat="'+esc(g.k)+'"><i style="background:'+C(g.k).c+'"></i><span>'+esc(g.k)+'</span><b class="num">'+inr(g.s)+'<em>'+Math.round(g.s/S.spent*100)+'%</em></b></button>').join(''):'<p class="empty">No spending in this period.</p>')+
+     '</div></div></div>'+balanceCard(P)+'</div>';
+  // months + merchants
+  const months=allMonths();const md=months.slice(-12).map(m=>{const T=SC().filter(t=>ym(t.date)===m);const s=stats(T);return{m,inS:s.inS,out:s.spent}});
+  const mx=Math.max(1,...md.map(d=>Math.max(d.inS,d.out)));
+  h+='<div class="g2"><div class="card"><div class="chead"><h3>Month by month</h3><div class="keys"><span><i class="dot" style="background:#10b981"></i>In</span><span><i class="dot" style="background:#8b5cf6"></i>Spent</span></div></div>'+
+     md.map(d=>'<div class="mrow"><span'+(d.m===view.month?' style="color:var(--acc)"':'')+'>'+esc(ymLabel(d.m))+'</span><div class="bars"><div class="br"><i style="width:'+(d.inS/mx*78).toFixed(1)+'%;background:#10b981"></i><small class="num">'+inr(d.inS)+'</small></div><div class="br"><i style="width:'+(d.out/mx*78).toFixed(1)+'%;background:#8b5cf6"></i><small class="num">'+inr(d.out)+'</small></div></div></div>').join('')+'</div>';
+  const mer=groupBy(S.spendTx,t=>t.mkey).slice(0,6);
+  h+='<div class="card"><div class="chead"><h3>Top places you spend</h3><button class="link" data-go="insights">More →</button></div><div class="ml">'+
+     (mer.length?mer.map(g=>{const t=g.items[0];return '<button class="mi" data-mkey="'+esc(g.k)+'" data-mname="'+esc(t.merchant)+'">'+avatar(t.cat)+'<span class="t"><b>'+esc(t.merchant)+'</b><small>'+esc(t.cat)+' · '+g.n+' payment'+(g.n>1?'s':'')+'</small><div class="prog"><i style="width:'+(g.s/mer[0].s*100).toFixed(1)+'%;background:'+C(t.cat).c+'"></i></div></span><span class="a"><b class="num">'+inr(g.s)+'</b><small>'+(S.spent?(g.s/S.spent*100).toFixed(1):0)+'%</small></span></button>'}).join(''):'<p class="empty">Nothing yet.</p>')+'</div></div></div>';
+  // recent
+  const rec=P.slice(0,6);
+  h+='<div class="card"><div class="chead"><h3>Recent transactions</h3><button class="link" data-go="transactions">See all →</button></div><div>'+rec.map(txRow).join('')+'</div></div>';
+  $('#v-overview').innerHTML=h;
+  drawDonut(cats,S.spent);
+  wire($('#v-overview'));
+  if($('#aibtn'))$('#aibtn').onclick=aiCategorize;
+}
+function drawDonut(cats,total){
+  const svg=$('#donut');if(!svg)return;const R=72,Cc=2*Math.PI*R;let off=0;
+  let h='<circle cx="100" cy="100" r="'+R+'" fill="none" stroke="var(--surface2)" stroke-width="26"/>';
+  if(total>0)for(const g of cats){const len=g.s/total*Cc;if(len<0.4){off+=len;continue}const L=Math.max(len-1.2,0.3);
+    h+='<circle cx="100" cy="100" r="'+R+'" fill="none" stroke="'+C(g.k).c+'" stroke-width="26" stroke-dasharray="'+L+' '+(Cc-L)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 100 100)"><title>'+esc(g.k)+': '+inr(g.s)+'</title></circle>';off+=len}
+  h+='<text x="100" y="95" text-anchor="middle" font-size="11" font-weight="600" fill="var(--mut)">'+cats.length+' categories</text><text x="100" y="117" text-anchor="middle" font-size="19" font-weight="800" fill="var(--ink)">'+esc(inr(total))+'</text>';
+  svg.innerHTML=h;
+}
+function balanceCard(P){
+  const withBal=P.filter(t=>t.bal!=null);
+  if(withBal.length<Math.max(3,P.length*0.6))return dailyCard(P);
+  const accs=[...new Set(withBal.map(t=>t.acct))];
+  const per={};for(const t of withBal){const k=t.acct+'|'+(+t.date);if(!per[k]||t.seq>per[k].seq)per[k]=t}
+  const days=[...new Set(withBal.map(t=>+t.date))].sort((a,b)=>a-b);
+  const lastB={};for(const a of accs){const f=withBal.filter(t=>t.acct===a).sort((x,y)=>x.date-y.date||x.seq-y.seq)[0];lastB[a]=f.bal+(f.type==='debit'?f.amount:-f.amount)}
+  const pts=days.map(d=>{for(const a of accs){const t=per[a+'|'+d];if(t)lastB[a]=t.bal}return{x:d,y:accs.reduce((s,a)=>s+lastB[a],0),d:new Date(d)}});
+  if(pts.length<2)return dailyCard(P);
+  const x0=pts[0].x,x1=pts[pts.length-1].x,ymax=Math.max(...pts.map(p=>p.y)),ymin=Math.min(0,...pts.map(p=>p.y));
+  const W=600,H=170,X=x=>((x-x0)/Math.max(1,x1-x0))*W,Y=y=>H-8-((y-ymin)/Math.max(1,ymax-ymin))*(H-20);
+  let path='';pts.forEach((p,i)=>{path+=(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)+' '});
+  const area=path+'L'+W+' '+H+' L0 '+H+' Z';
+  const lo=pts.reduce((a,p)=>p.y<a.y?p:a),hi=pts.reduce((a,p)=>p.y>a.y?p:a),last=pts[pts.length-1];
+  return '<div class="card bal"><div class="chead"><h3>'+(accs.length>1?'Total balance':'Account balance')+'</h3><span class="sub">'+(accs.length>1?accs.length+' accounts · ':'')+'end of each day</span></div><svg viewBox="0 0 600 170" preserveAspectRatio="none"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity=".35"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs><path d="'+area+'" fill="url(#bg1)"/><path d="'+path+'" fill="none" stroke="#7c3aed" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'+
+    '<div class="meta"><div>Lowest<b class="num">'+inr(lo.y)+'</b>'+esc(dShort(lo.d))+'</div><div style="text-align:center">Highest<b class="num">'+inr(hi.y)+'</b>'+esc(dShort(hi.d))+'</div><div style="text-align:right">Latest<b class="num">'+inr(last.y)+'</b>'+esc(dShort(last.d))+'</div></div></div>';
+}
+function dailyCard(P){
+  const sp=P.filter(isSpend);if(!sp.length)return '<div class="card"><h3>Daily spending</h3><p class="empty">No spending yet.</p></div>';
+  const ds=sp.map(t=>+t.date);const a=Math.min(...ds),b=Math.max(...ds);const span=Math.round((b-a)/864e5)+1;const step=span>62?7:1;
+  const n=Math.ceil(span/step);const buckets=Array(n).fill(0);for(const t of sp)buckets[Math.floor(Math.round((t.date-a)/864e5)/step)]+=t.amount;
+  const mx=Math.max(...buckets,1);
+  return '<div class="card"><div class="chead"><h3>'+(step>1?'Weekly':'Daily')+' spending</h3></div><div class="vbars">'+buckets.map((v,i)=>'<div style="height:'+Math.max(2,v/mx*100).toFixed(1)+'%" title="'+esc(dShort(new Date(a+i*step*864e5))+': '+inr(v))+'"></div>').join('')+'</div><div class="vlabels"><span>'+esc(dShort(new Date(a)))+'</span><span>'+esc(dShort(new Date(b)))+'</span></div></div>';
+}
+
+/* ---------- categories ---------- */
+function renderCategories(){
+  const P=TX.filter(inPeriod);const S=stats(P);
+  const out=groupBy(P.filter(t=>t.type==='debit'),t=>t.cat);
+  const inc=groupBy(P.filter(t=>t.type==='credit'),t=>t.cat);
+  const card=(g,tot)=>{const top=groupBy(g.items,t=>t.mkey).slice(0,3);
+    return '<button class="card cc" data-cat="'+esc(g.k)+'"><div class="top">'+avatar(g.k)+'<div style="min-width:0;flex:1"><div class="nm">'+esc(g.k)+'</div><div class="sub">'+g.n+' transaction'+(g.n>1?'s':'')+(tot?' · '+(g.s/tot*100).toFixed(1)+'%':'')+'</div></div></div>'+
+      '<div><div class="amt num">'+inr(g.s)+'</div><div class="prog"><i style="width:'+(tot?Math.max(2,g.s/tot*100):0).toFixed(1)+'%;background:'+C(g.k).c+'"></i></div></div>'+
+      '<div class="tm">'+top.map(m=>'<div><span>'+esc(m.items[0].merchant)+'</span><b class="num">'+inr(m.s)+'</b></div>').join('')+'</div></button>'};
+  const outTot=out.reduce((s,g)=>s+g.s,0),inTot=inc.reduce((s,g)=>s+g.s,0);
+  let h='<div class="sect">Money out · '+inr(outTot)+'</div><div class="g3">'+(out.map(g=>card(g,outTot)).join('')||'<p class="empty">No payments in this period.</p>')+'</div>';
+  h+='<div class="sect">Money in · '+inr(inTot)+'</div><div class="g3">'+(inc.map(g=>card(g,inTot)).join('')||'<p class="empty">No credits in this period.</p>')+'</div>';
+  h+='<p class="sub" style="text-align:center">Tap a category to see its transactions. Investments and self transfers aren\'t counted as spending.</p>';
+  $('#v-categories').innerHTML=h;wire($('#v-categories'));
+}
+
+/* ---------- transactions ---------- */
+function txRow(t){
+  const D=details(t);
+  const tags='<span class="tag c" style="background:color-mix(in srgb,'+C(t.cat).c+' 14%,transparent);color:'+C(t.cat).c+'">'+esc(t.cat)+'</span>'+(D.method!=='Other'?'<span class="tag">'+esc(D.method)+'</span>':'')+(accounts().length>1&&view.acct==='all'?'<span class="tag">🏦 '+esc(shortAcct(t.acct))+'</span>':'')+(D.bank?'<span class="tag tb">'+esc(D.bank)+'</span>':'')+(t.src==='ai'?'<span class="tag" title="Sorted by Claude">✨</span>':t.src==='you'?'<span class="tag" title="Your correction">✔︎</span>':'');
+  return '<button class="txr" data-id="'+esc(t.id)+'">'+avatar(t.cat)+'<span class="t"><b>'+esc(t.merchant)+'</b><span class="tags">'+tags+'</span></span><span class="a"><b class="num '+(t.type==='debit'?'':'pos')+'">'+esc(money(t,true))+'</b><small>'+(t.bal!=null?'Bal '+esc(inr(t.bal)):esc(dShort(t.date)))+'</small></span></button>';
+}
+function txFiltered(){
+  const q=view.q.trim().toLowerCase();const qn=parseFloat(q.replace(/[₹,]/g,''));
+  let L=TX.filter(t=>inPeriod(t)&&(view.type==='all'||t.type===view.type)&&(view.cat==='all'||t.cat===view.cat)&&(!view.mkey||t.mkey===view.mkey)&&(view.method==='all'||details(t).method===view.method)&&
+    (!q||t.desc.toLowerCase().includes(q)||t.merchant.toLowerCase().includes(q)||t.cat.toLowerCase().includes(q)||(!isNaN(qn)&&Math.abs(t.amount-qn)<0.5)));
+  const s=view.sort;
+  L=L.slice().sort(s==='old'?(a,b)=>a.date-b.date||a.seq-b.seq:s==='hi'?(a,b)=>b.amount-a.amount:s==='lo'?(a,b)=>a.amount-b.amount:(a,b)=>b.date-a.date||b.seq-a.seq);
+  return L;
+}
+function renderTx(){
+  const P=TX.filter(inPeriod);
+  document.querySelectorAll('.chip[data-type]').forEach(c=>c.classList.toggle('on',c.dataset.type===view.type));
+  const cats=[...new Set(P.map(t=>t.cat))].sort();if(view.cat!=='all'&&!cats.includes(view.cat))cats.unshift(view.cat);
+  $('#catf').innerHTML='<option value="all">All categories</option>'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(C(c).e+' '+c)+'</option>').join('');$('#catf').value=view.cat;
+  const meths=[...new Set(P.map(t=>details(t).method))].sort();
+  $('#methf').innerHTML='<option value="all">All methods</option>'+meths.map(m=>'<option value="'+esc(m)+'">'+esc(m)+'</option>').join('');$('#methf').value=meths.includes(view.method)?view.method:'all';
+  $('#sortf').value=view.sort;
+  if($('#q').value!==view.q)$('#q').value=view.q;
+  const act=[];
+  if(view.mkey)act.push(['mkey',view.mname||'Merchant']);if(view.cat!=='all')act.push(['cat',view.cat]);
+  $('#active').innerHTML=act.map(([k,l])=>'<button class="pill" data-clear="'+k+'">'+esc(l)+' <b>✕</b></button>').join('');
+  $('#active').querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{if(b.dataset.clear==='mkey'){view.mkey=null;view.mname=''}else view.cat='all';view.limit=80;renderTx()});
+  const L=txFiltered();
+  const o=L.filter(t=>t.type==='debit').reduce((a,t)=>a+t.amount,0),i=L.filter(t=>t.type==='credit').reduce((a,t)=>a+t.amount,0);
+  $('#sumline').innerHTML='<span>'+L.length+' transactions</span>'+(o?'<span class="neg">Out '+inr(o)+'</span>':'')+(i?'<span class="pos">In '+inr(i)+'</span>':'');
+  const show=L.slice(0,view.limit);let h='';
+  if(view.sort==='new'||view.sort==='old'){
+    let cur=null,buf=[];const flush=()=>{if(!buf.length)return;const so=buf.filter(t=>t.type==='debit').reduce((a,t)=>a+t.amount,0),si=buf.filter(t=>t.type==='credit').reduce((a,t)=>a+t.amount,0);
+      h+='<div class="day"><div class="dayh"><span>'+esc(fullDate(buf[0].date).replace(/,? \d{4}$/,''))+'</span><span class="num">'+(so?'<span class="neg">−'+inr(so)+'</span>':'')+(so&&si?' · ':'')+(si?'<span class="pos">+'+inr(si)+'</span>':'')+'</span></div><div class="txgroup">'+buf.map(txRow).join('')+'</div></div>';buf=[]};
+    for(const t of show){const k=+t.date;if(k!==cur){flush();cur=k}buf.push(t)}flush();
+  }else h='<div class="txgroup" style="margin-top:8px">'+show.map(txRow).join('')+'</div>';
+  $('#txlist').innerHTML=L.length?h:'<p class="empty">No transactions match these filters.</p>';
+  $('#more').hidden=L.length<=view.limit;$('#more').textContent='Show more ('+(L.length-view.limit)+' left)';
+  wire($('#txlist'));
+}
+
+/* ---------- insights ---------- */
+function renderInsights(){
+  const P=TX.filter(inPeriod);const S=stats(P);const months=allMonths();
+  const cats=groupBy(S.spendTx,t=>t.cat);const L=[];
+  const add=(ic,html)=>L.push('<div class="insi"><div class="ic">'+ic+'</div><p>'+html+'</p></div>');
+  if(cats.length)add(C(cats[0].k).e,'<b>'+esc(cats[0].k)+'</b> is your biggest spend: '+inr(cats[0].s)+' ('+Math.round(cats[0].s/S.spent*100)+'% of spending).'+(cats[1]?' Then '+esc(cats[1].k)+' ('+inr(cats[1].s)+')'+(cats[2]?' and '+esc(cats[2].k)+' ('+inr(cats[2].s)+')':'')+'.':''));
+  if(view.month!=='all'){const ix=months.indexOf(view.month);if(ix>0){const pm=months[ix-1];const ps=stats(SC().filter(t=>ym(t.date)===pm)).spent;if(ps){const d=S.spent-ps;add(d>0?'📈':'📉','You spent <b>'+inr(Math.abs(d))+' '+(d>0?'more':'less')+'</b> than in '+esc(ymLabel(pm))+' ('+(d>0?'+':'−')+Math.round(Math.abs(d)/ps*100)+'%).')}}}
+  else if(months.length>1)add('🗓️','You spend about <b>'+inr(S.spent/months.length)+' a month</b> on average across '+months.length+' months.');
+  if(S.inS)add('💰',(S.inS-S.out>=0?'You kept <b>'+Math.round((S.inS-S.out)/S.inS*100)+'%</b> of the money that came in':'Money out was <b>'+inr(S.out-S.inS)+' more</b> than money in')+(S.inv?', and invested '+inr(S.inv)+'.':'.'));
+  const small=S.spendTx.filter(t=>t.amount<=200);if(small.length>=10)add('🪙','<b>'+small.length+' small payments</b> of ₹200 or less add up to '+inr(small.reduce((a,t)=>a+t.amount,0))+'.');
+  const del=S.spendTx.filter(t=>/swiggy|zomato|eatsure/i.test(t.desc)&&!/instamart/i.test(t.desc));if(del.length>=2){const s=del.reduce((a,t)=>a+t.amount,0);add('🍕','Food delivery: '+del.length+' orders, <b>'+inr(s)+'</b> (about '+inr(s/del.length)+' each).')}
+  const q=S.spendTx.filter(t=>/blinkit|zepto|instamart|bbnow/i.test(t.desc));if(q.length>=2)add('⚡','Quick-commerce: '+q.length+' orders on Blinkit/Zepto/Instamart, <b>'+inr(q.reduce((a,t)=>a+t.amount,0))+'</b>.');
+  const tp=P.filter(t=>t.type==='debit'&&t.cat==='Transfers to People');if(tp.length)add('👥',inr(tp.reduce((a,t)=>a+t.amount,0))+' sent to <b>'+new Set(tp.map(t=>t.mkey)).size+' people</b>. Tag any that are rent, family support or a shop and the app remembers.');
+  const cash=P.filter(t=>t.type==='debit'&&t.cat==='Cash Withdrawal').reduce((a,t)=>a+t.amount,0);if(cash)add('💵',inr(cash)+' withdrawn as cash. Where that went isn\'t in the statement.');
+  const fees=P.filter(t=>t.type==='debit'&&t.cat==='Fees & Charges');if(fees.length)add('⚠️','Bank charges: <b>'+inr(fees.reduce((a,t)=>a+t.amount,0))+'</b> across '+fees.length+' deductions.');
+  // methods
+  const meth=groupBy(P.filter(t=>t.type==='debit'&&!C(t.cat).neutral),t=>details(t).method);const mt=meth.reduce((s,g)=>s+g.s,0);
+  const MCOL=['#5b5bf6','#10b981','#f59e0b','#ec4899','#06b6d4','#8b5cf6','#ef4444','#84cc16','#64748b'];
+  // weekday
+  const wk=Array(7).fill(0);for(const t of S.spendTx)wk[t.date.getDay()]+=t.amount;const wmx=Math.max(...wk,1);const order=[1,2,3,4,5,6,0];
+  const big=S.spendTx.slice().sort((a,b)=>b.amount-a.amount).slice(0,5);
+  let h='<div class="g2"><div class="card"><div class="chead"><h3>Highlights</h3><span class="sub">'+esc(periodLabel())+'</span></div><div class="ins">'+(L.join('')||'<p class="empty">Not enough data yet.</p>')+'</div></div><div class="stack">';
+  h+='<div class="card"><div class="chead"><h3>How you pay</h3></div>'+meth.map((g,i)=>'<div class="mrow" style="grid-template-columns:120px 1fr"><span>'+esc(g.k)+'</span><div class="br"><i style="width:'+(g.s/meth[0].s*70).toFixed(1)+'%;background:'+MCOL[i%MCOL.length]+'"></i><small class="num">'+inr(g.s)+' · '+g.n+' · '+(mt?Math.round(g.s/mt*100):0)+'%</small></div></div>').join('')+'</div>';
+  h+='<div class="card"><div class="chead"><h3>Spending by weekday</h3></div><div class="wk">'+order.map(d=>'<div><b class="num">'+(wk[d]?inr(wk[d]).replace('₹',''):'')+'</b><i style="height:'+Math.max(3,wk[d]/wmx*100).toFixed(1)+'%"></i>'+WD[d]+'</div>').join('')+'</div></div></div></div>';
+  h+='<div class="g2"><div class="card"><div class="chead"><h3>Biggest expenses</h3></div>'+(big.map(txRow).join('')||'<p class="empty">None.</p>')+'</div>';
+  // recurring
+  const g={};for(const t of SC()){if(t.type!=='debit'||C(t.cat).neutral||(t.cat==='Transfers to People'&&t.amount<500))continue;(g[t.mkey]=g[t.mkey]||{t,a:[],mo:new Set()});g[t.mkey].a.push(t.amount);g[t.mkey].mo.add(ym(t.date))}
+  const rec=Object.values(g).filter(x=>x.mo.size>=2&&x.mo.size>=Math.min(3,months.length)&&x.a.length<=x.mo.size*2&&Math.max(...x.a)/Math.min(...x.a)<=1.25).map(x=>({...x,avg:x.a.reduce((p,q)=>p+q,0)/x.a.length})).sort((a,b)=>b.avg-a.avg);
+  h+='<div class="card"><div class="chead"><h3>Recurring payments</h3>'+(rec.length?'<span class="sub num">≈ '+inr(rec.reduce((s,x)=>s+x.avg,0))+'/month</span>':'')+'</div>'+(rec.length?rec.slice(0,10).map(x=>'<button class="mi" data-mkey="'+esc(x.t.mkey)+'" data-mname="'+esc(x.t.merchant)+'">'+avatar(x.t.cat)+'<span class="t"><b>'+esc(x.t.merchant)+'</b><small>'+esc(x.t.cat)+' · '+x.mo.size+' months</small></span><span class="a"><b class="num">'+inr(x.avg)+'</b><small>per month</small></span></button>').join(''):'<p class="empty">'+(months.length<2?'Upload at least 2 months to spot subscriptions, SIPs and EMIs.':'No regular monthly payments found.')+'</p>')+'</div></div>';
+  // accounts
+  const accs=accounts();
+  h+='<div class="card"><div class="chead"><h3>Your accounts</h3><span class="sub">'+accs.length+' linked</span></div>'+accs.map(a=>{const T=TX.filter(t=>t.acct===a);const st=stats(T);const lb=T.filter(t=>t.bal!=null).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];const ds=T.map(t=>+t.date);
+    return '<button class="mi" data-acctgo="'+esc(a)+'"><span class="av" style="background:var(--accbg);color:var(--acc)">🏦</span><span class="t"><b>'+esc(a)+'</b><small>'+T.length+' transactions · '+esc(dShort(new Date(Math.min(...ds))))+' – '+esc(dShort(new Date(Math.max(...ds))))+'</small><small><span class="pos">In '+inr(st.inS)+'</span> · <span class="neg">Out '+inr(st.out)+'</span></small></span><span class="a">'+(lb?'<b class="num">'+inr(lb.bal)+'</b><small>balance</small>':'')+'</span></button>'}).join('')+
+    (accs.length>1?'<p class="sub" style="margin:8px 6px 0">Money moved between these accounts is matched automatically and marked 🔁 Self Transfer, so it isn\'t counted as spending or income.</p>':'<p class="sub" style="margin:8px 6px 0">Add statements from your other banks with <b>Add statement</b>. Each account is detected automatically.</p>')+'</div>';
+  // settings
+  h+='<div class="card"><div class="chead"><h3>Settings</h3></div>'+
+     '<div class="setrow"><div>Keep my data on this device<small>Saved only in this browser so it\'s here next time. Nothing is uploaded.</small></div><label class="sw"><input type="checkbox" id="keep"'+(view.keep?' checked':'')+'><span></span></label></div>'+
+     '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>Turn on if you also upload your credit-card statement, so it isn\'t counted twice.</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
+     '<div class="setrow"><div>Copy transactions<small>As CSV, to paste into Excel or Google Sheets.</small></div><button class="ibtn ghost" id="copy">Copy</button></div>'+
+     '<div class="setrow"><div>Forget my category corrections<small>Also clears Claude\'s sorting.</small></div><button class="ibtn ghost" id="resetRules">Reset</button></div>'+
+     '<div class="setrow"><div>Remove loaded statements<small>Start again with new files.</small></div><button class="ibtn ghost" id="clear">Clear</button></div></div>';
+  $('#v-insights').innerHTML=h;wire($('#v-insights'));
+  $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
+  $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
+  $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
+  $('#copy').onclick=copyCSV;
+  $('#resetRules').onclick=()=>{userRules={};aiRules={};save('mm.rules.v1',{});save('mm.ai.v1',{});recategorize();render();toast('Category corrections cleared.')};
+  $('#clear').onclick=()=>{TX=[];seen.clear();files=[];unreadable=[];view.acct='all';try{localStorage.removeItem(STORE)}catch(e){};view.month='all';view.cat='all';view.mkey=null;$('#status').innerHTML='';go('overview')};
+}
+
+/* ---------- on-device storage ---------- */
+const STORE='mm.data.v1';
+function persist(){
+  try{
+    if(!view.keep||!TX.length){localStorage.removeItem(STORE);return}
+    localStorage.setItem(STORE,JSON.stringify({v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))}));
+  }catch(e){}
+}
+function restore(){
+  const st=load(STORE);if(!st||!Array.isArray(st.tx))return 0;
+  for(const r of st.tx){const[y,m,d]=r.d.split('-').map(Number);const merchant=merchantOf(r.s);
+    const t={id:r.i,date:new Date(y,m-1,d),desc:r.s,alt:r.a||undefined,amount:r.m,type:r.t?'credit':'debit',bal:r.b,merchant,mkey:mkeyOf(merchant)||'unknown',file:r.f,acct:r.c||r.f,seq:r.q};
+    if(seen.has(t.id))continue;seen.add(t.id);categorize(t);TX.push(t);SEQ=Math.max(SEQ,t.seq||0)}
+  files=st.files||[];TX.sort((a,b)=>b.date-a.date||b.seq-a.seq);linkTransfers();
+  return TX.length;
+}
+
+/* ---------- detail sheet ---------- */
+let openId=null;
+function openTx(id){
+  const t=TX.find(x=>x.id===id);if(!t)return;openId=id;const D=details(t);
+  const same=TX.filter(x=>x.mkey===t.mkey&&x.type===t.type);const tot=same.reduce((a,x)=>a+x.amount,0);
+  const srcL={rule:'Automatic (keyword match)',ai:'Sorted by Claude ✨',you:'Your correction ✔︎',default:'Default — not recognised yet',link:'Matched transfer between your own accounts 🔁'}[t.src]||'';
+  const kv=[
+    ['Date',fullDate(t.date)],
+    ['Type',t.type==='debit'?'Money out (debit)':'Money in (credit)'],
+    ['Method',D.method+(D.sub?' · '+D.sub:'')],
+    [t.type==='debit'?'Paid to':'Received from',t.merchant],
+    D.vpa&&['UPI ID',D.vpa],
+    D.bank&&['Their bank',D.bank],
+    D.ref&&['Reference no.',D.ref],
+    t.bal!=null&&['Balance after',inr2(t.bal)],
+    ['Account',t.acct],
+    t.link&&(()=>{const o=TX.find(x=>x.id===t.link);return o?[t.type==='debit'?'Moved to':'Moved from',(o.type==='credit'?'+':'−')+inr2(o.amount)+' · '+o.acct+' · '+dShort(o.date)]:null})(),
+    ['Statement',t.file],
+  ].filter(Boolean);
+  let h='<div class="dhead">'+avatar(t.cat)+'<h2>'+esc(t.merchant)+'</h2><div class="amt num '+(t.type==='debit'?'neg':'pos')+'">'+esc(money(t,true))+'</div><div class="sub">'+esc(fullDate(t.date))+'</div></div>';
+  h+='<div class="lab">Category</div><select class="sel catsel" id="shcat">'+Object.keys(CATS).map(k=>'<option value="'+esc(k)+'"'+(k===t.cat?' selected':'')+'>'+esc(C(k).e+'  '+k)+'</option>').join('')+'</select><div class="sub" style="margin:0 2px 16px">'+esc(srcL)+(same.length>1?' · changing it updates all '+same.length+' from '+esc(t.merchant):'')+'</div>';
+  h+='<div class="lab">Details</div><div class="kv">'+kv.map(([k,v])=>'<div><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div>';
+  h+='<div class="lab">Bank narration</div><div class="narr">'+esc(t.desc)+'</div>';
+  if(same.length>1){
+    const dts=same.map(x=>+x.date);
+    h+='<div class="lab">With '+esc(t.merchant)+'</div><div class="mstats"><div><b class="num">'+inr(tot)+'</b><small>total</small></div><div><b class="num">'+same.length+'</b><small>times</small></div><div><b class="num">'+inr(tot/same.length)+'</b><small>average</small></div></div>'+
+       '<div class="sub" style="margin:0 2px 8px">From '+esc(dShort(new Date(Math.min(...dts))))+' to '+esc(dShort(new Date(Math.max(...dts))))+'</div>'+
+       '<div class="txgroup">'+same.filter(x=>x.id!==t.id).slice(0,5).map(txRow).join('')+'</div>'+
+       '<div class="more"><button class="ibtn soft" id="shAll">See all '+same.length+' transactions</button></div>';
+  }
+  $('#shbody').innerHTML=h;$('#shbody').scrollTop=0;
+  $('#sheet').classList.add('on');$('#scrim').classList.add('on');
+  $('#shcat').onchange=e=>{setCat(t.id,e.target.value);openTx(t.id)};
+  if($('#shAll'))$('#shAll').onclick=()=>{closeSheet();go('transactions',{mkey:t.mkey,mname:t.merchant,cat:'all',type:'all',limit:80})};
+  $('#shbody').querySelectorAll('.txr').forEach(b=>b.onclick=()=>openTx(b.dataset.id));
+}
+function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on');openId=null}
+function setCat(id,cat){
+  const t=TX.find(x=>x.id===id);if(!t)return;
+  const key=t.type+':'+t.mkey;userRules[key]=cat;save('mm.rules.v1',userRules);
+  const y=window.scrollY;recategorize();render();window.scrollTo(0,y);
+  const n=TX.filter(x=>x.type+':'+x.mkey===key).length;
+  toast(n>1?'All '+n+' from '+t.merchant+' → '+cat+'. Remembered.':t.merchant+' → '+cat+'. Remembered.');
+}
+
+/* ---------- shared wiring ---------- */
+function wire(root){
+  root.querySelectorAll('.txr').forEach(b=>b.onclick=()=>openTx(b.dataset.id));
+  root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+  root.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>go('transactions',{cat:b.dataset.cat,mkey:null,type:'all',limit:80}));
+  root.querySelectorAll('[data-mkey]').forEach(b=>b.onclick=()=>go('transactions',{mkey:b.dataset.mkey,mname:b.dataset.mname,cat:'all',type:'all',limit:80}));
+}
+async function copyCSV(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const L=TX.filter(inPeriod);
+  const csv=['Date,Merchant,Category,Type,Amount,Method,Reference,Balance,Narration'].concat(L.map(t=>{const D=details(t);return[t.date.toLocaleDateString('en-GB'),q(t.merchant),q(t.cat),t.type,t.amount.toFixed(2),q(D.method),q(D.ref||''),t.bal!=null?t.bal.toFixed(2):'',q(t.desc)].join(',')})).join('\n');
+  try{await navigator.clipboard.writeText(csv);toast('Copied '+L.length+' rows — paste into Excel or Sheets.')}catch(e){toast('Copy was blocked by the browser.')}
+}
+
+/* ---------- demo data ---------- */
+function demoRows(){
+  let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;const ri=(a,b)=>Math.round(a+rnd()*(b-a));const pickr=a=>a[Math.floor(rnd()*a.length)];
+  const now=new Date();const ev=[];
+  for(let k=3;k>=1;k--){
+    const y=new Date(now.getFullYear(),now.getMonth()-k,1);const Y=y.getFullYear(),M=y.getMonth();const D=d=>new Date(Y,M,d);
+    const mn=y.toLocaleString('en-IN',{month:'short'}).toUpperCase();
+    ev.push([D(1),'NEFT CR-CITI0000002-ACME TECHNOLOGIES PVT LTD-SALARY '+mn,0,98500]);
+    ev.push([D(3),'IMPS-412'+ri(100000,999999)+'-SURESH SHARMA-HOUSE RENT',20000,0]);
+    ev.push([D(5),'ACH D- GROWW MUTUAL FUND SIP-'+ri(1e6,9e6),5000,0]);
+    ev.push([D(5),'EMI 49'+ri(1000,9999)+' CHQ S49'+ri(1000,9999)+' BAJAJ FINANCE LTD',3450,0]);
+    ev.push([D(7),'BBPS/NPCL NOIDA POWER COMPANY/'+ri(1e7,9e7),ri(1700,3200),0]);
+    ev.push([D(9),'UPI-AIRTEL PAYMENTS-airtelpostpaid@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-POSTPAID BILL',799,0]);
+    ev.push([D(12),'ACH D- NETFLIX ENTERTAINMENT SERVICES',649,0]);
+    ev.push([D(14),'UPI-SPOTIFY INDIA-spotify@hdfcbank-HDFC0000499-41'+ri(1e8,9e8)+'-SUBSCRIPTION',139,0]);
+    ev.push([D(18),'UPI-CRED CLUB-cred.club@axisb-UTIB0000000-41'+ri(1e8,9e8)+'-CC BILL PAYMENT',ri(9000,16000),0]);
+    ev.push([D(20),'IGL PIPED GAS BILLDESK '+ri(1e6,9e6),ri(600,1100),0]);
+    for(let i=0;i<ri(7,11);i++)ev.push([D(ri(1,28)),'UPI-'+pickr(['SWIGGY','ZOMATO LTD','SWIGGY','ZOMATO LTD','DOMINOS PIZZA','CHAAYOS'])+'-'+pickr(['swiggy','zomato'])+'@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-UPI',ri(160,780),0]);
+    for(let i=0;i<ri(5,8);i++)ev.push([D(ri(1,28)),'UPI-'+pickr(['BLINKIT','ZEPTO MARKETPLACE','SWIGGY INSTAMART','DMART AVENUE SUPERMARTS','BIGBASKET'])+'-pay@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-UPI',ri(250,1900),0]);
+    for(let i=0;i<ri(3,5);i++)ev.push([D(ri(1,28)),'POS 416021XXXXXX'+ri(1000,9999)+' '+pickr(['AMAZON PAY INDIA','FLIPKART INTERNET','MYNTRA DESIGNS','DECATHLON SPORTS','LENSKART']),ri(399,4800),0]);
+    for(let i=0;i<ri(3,6);i++)ev.push([D(ri(1,28)),'UPI-'+pickr(['UBER INDIA','OLA CABS ANI TECHNOLOGIES','RAPIDO ROPPEN'])+'-pay@axisbank-UTIB0000000-41'+ri(1e8,9e8)+'-UPI',ri(90,520),0]);
+    ev.push([D(ri(2,27)),'UPI-INDIAN OIL FILLING STATION-iocl@sbi-SBIN0000001-41'+ri(1e8,9e8)+'-FUEL',ri(1500,2600),0]);
+    ev.push([D(ri(2,27)),'UPI-'+pickr(['RAMESH KUMAR','PRIYA SINGH','AMIT VERMA'])+'-98'+ri(10000000,99999999)+'@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-UPI',ri(300,2500),0]);
+    ev.push([D(ri(2,27)),'UPI-SHARMA GENERAL STORE-q'+ri(1e6,9e6)+'@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-UPI',ri(120,650),0]);
+    if(k!==2)ev.push([D(ri(2,27)),'UPI-APOLLO PHARMACY-apollo@icici-ICIC0000001-41'+ri(1e8,9e8)+'-UPI',ri(250,1400),0]);
+    if(k===2)ev.push([D(16),'UPI-IRCTC-irctc@sbi-SBIN0000001-41'+ri(1e8,9e8)+'-TICKET',ri(1800,3600),0]);
+    if(k===1)ev.push([D(22),'UPI-BOOKMYSHOW-bms@ybl-YESB0YBLUPI-41'+ri(1e8,9e8)+'-UPI',ri(500,900),0]);
+    ev.push([D(ri(8,25)),'NWD-416021XXXXXX'+ri(1000,9999)+'-ATM CASH NOIDA SEC 62',pickr([2000,3000,5000]),0]);
+    if(k===3)ev.push([D(25),'AMAZON REFUND RFND '+ri(1e6,9e6),0,ri(400,1200)]);
+    if(k===1)ev.push([D(28),'INTEREST PAID TILL '+D(28).toLocaleDateString('en-GB'),0,ri(300,900)]);
+    ev.push([D(ri(10,28)),'DEBIT CARD ANNUAL FEE+GST',0?0:(k===2?236:0),0]);
+  }
+  const rows=[['HDFC BANK Ltd.'],['Statement of account'],[],['Date','Narration','Chq./Ref.No.','Value Dt','Withdrawal Amt.','Deposit Amt.','Closing Balance']];
+  let bal=62000;ev.filter(e=>e[2]||e[3]).sort((a,b)=>a[0]-b[0]).forEach(e=>{bal+=e[3]-e[2];const ds=e[0].toLocaleDateString('en-GB').replace(/\/(\d{2})(\d{2})$/,'/$2');rows.push([ds,e[1],'0000'+ri(1e6,9e6),ds,e[2]?e[2].toFixed(2):'',e[3]?e[3].toFixed(2):'',bal.toFixed(2)])});
+  return rows;
+}
+
+
+/* ---------- wiring ---------- */
+const _handle=handleFiles;
+handleFiles=async function(list,pw){
+  await _handle(list,pw);
+  const st=$('#status').textContent;
+  const bad=/✗/.test(st)||locked.length||unreadable.length;
+  if(!bad&&TX.length){view.showUpload=false;toast(st.replace(/✓/g,'').replace(/\s+/g,' ').trim().slice(0,160)||'Loaded')}
+  render();
+};
+$('#file').onchange=e=>{handleFiles(e.target.files);e.target.value=''};
+const drop=$('#drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
+$('#unlock').onclick=()=>{const pw=$('#pw').value;if(!pw)return;handleFiles(locked,pw)};
+$('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()});
+$('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
+$('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
+$('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
+$('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
+document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));
+document.querySelectorAll('.chip[data-type]').forEach(c=>c.onclick=()=>{view.type=c.dataset.type;view.limit=80;renderTx()});
+$('#catf').onchange=e=>{view.cat=e.target.value;view.limit=80;renderTx()};
+$('#methf').onchange=e=>{view.method=e.target.value;view.limit=80;renderTx()};
+$('#sortf').onchange=e=>{view.sort=e.target.value;view.limit=80;renderTx()};
+$('#q').oninput=e=>{view.q=e.target.value;view.limit=80;renderTx()};
+$('#more').onclick=()=>{view.limit+=150;renderTx()};
+$('#scrim').onclick=closeSheet;$('#shClose').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+{const h=location.hash.slice(1);if(VIEWS[h])view.v=h}
+if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+</script>
+</body>
+</html>
