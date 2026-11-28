@@ -1641,30 +1641,30 @@ function missedSIPs(m){const B=cycBounds(m);const last=lastDataDate();const out=
     let due=null;for(let d=new Date(B.s);d<=B.e;d=new Date(+d+864e5)){const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();if(d.getDate()===Math.min(r.day,dim)){due=d;break}}
     if(due&&+last>=+due+3*864e5)out.push({r,due})}return out}
 function bigExtras(m,min=5000){return SC().filter(t=>pm(t)===m&&t.type==='debit'&&isSpend(t)&&kindOf(t)==='extra'&&t.cat!=='Credit Card Bill'&&t.amount-splitShare(t)>=min).sort((a,b)=>b.amount-a.amount)}
-function trackState(){const ms=allMonths();if(!ms.length)return null;const now=new Date();let m=cyc(now);if(!ms.includes(m))m=ms[ms.length-1];
+function trackState(sel){const ms=allMonths();if(!ms.length)return null;const now=new Date();let m=cyc(now);if(!ms.includes(m))m=ms[ms.length-1];const live=m;if(sel&&sel!=='all'&&ms.includes(sel))m=sel;const isLive=m===live;
   const B=cycBounds(m);const S=cycleSums(m);const last=lastDataDate();const len=Math.round((+B.e-+B.s)/864e5)+1;const done=Math.min(len,Math.max(1,Math.round((Math.min(+last,+B.e)-+B.s)/864e5)+1));const frac=done/len;
-  const L=exLimit();const proj=frac>=0.25?S.extra/frac:null;const F=fullMonths().slice(-3).map(x=>({m:x,...cycleSums(x)}));
+  const L=exLimit();const proj=frac>=0.25?S.extra/frac:null;const F=fullMonths().filter(x=>x<m||(!isLive&&x===m)).slice(-3).map(x=>({m:x,...cycleSums(x)}));
   const avgSal=F.length?F.reduce((a,x)=>a+x.sal,0)/F.length:0;const sal=S.sal||avgSal;
   const issues=[];
   if(S.extra>L)issues.push({lv:'bad',t:'Extra spending '+inr(S.extra)+' is over your '+inr(L)+' limit',s:'by '+inr(S.extra-L)+'. This comes out of savings or investments.'});
-  else if(proj&&proj>L*1.15)issues.push({lv:'warn',t:'Extra spending is running fast',s:inr(S.extra)+' in '+done+' of '+len+' days. At this pace about '+inr(proj)+' vs '+inr(L)+' limit.'});
+  else if(isLive&&proj&&proj>L*1.15)issues.push({lv:'warn',t:'Extra spending is running fast',s:inr(S.extra)+' in '+done+' of '+len+' days. At this pace about '+inr(proj)+' vs '+inr(L)+' limit.'});
   const ms2=missedSIPs(m);ms2.forEach(x=>issues.push({lv:'bad',t:'SIP not paid: '+x.r.t.merchant,s:'usually '+inr(x.r.avg)+' around '+dShort(x.due)+'. Not in statements loaded up to '+dShort(last)+'.'}));
   if(S.out>=1000)issues.push({lv:'warn',t:inr(S.out)+' taken out of investments',s:'Redemptions/withdrawals this month. Reinvest it unless you planned to use it.'});
   bigExtras(m).filter(t=>!(load('mm.bigSeen')||[]).includes(t.id)).slice(0,3).forEach(t=>issues.push({lv:'warn',id:t.id,t:'Big extra: '+t.merchant+' '+inr(t.amount),s:dShort(t.date)+' · '+t.cat+'. Was it planned?'}));
   if(F.length>=3&&F[2].extra>F[1].extra&&F[1].extra>F[0].extra&&F[2].extra>F[0].extra*1.2)issues.push({lv:'warn',t:'Extras rising 3 months in a row',s:F.map(x=>inr(x.extra)).join(' → ')});
   if(F.length&&avgSal){const ir=F.reduce((a,x)=>a+x.inv,0)/F.reduce((a,x)=>a+x.sal,0);if(ir<0.2)issues.push({lv:'warn',t:'Investing only '+(ir*100).toFixed(0)+'% of salary',s:'Last '+F.length+' months. Aim for 25–30%.'})}
   if(S.unclear>Math.max(5000,sal*0.1))issues.push({lv:'warn',t:inr(S.unclear)+' not yet explained',s:'Transfers to people, cash and "Other". Tag them so nothing hides there.',tag:1});
-  return{m,B,S,L,proj,done,len,frac,sal,F,issues,invLeft:Math.max(0,invGoal-S.inv)}}
-function trackCard(){const X=trackState();if(!X)return '';const{S,L}=X;const bar=(v,max,c)=>'<div class="prog"><i style="width:'+Math.min(100,v/Math.max(1,max)*100).toFixed(1)+'%;background:'+c+'"></i></div>';
+  return{m,B,S,L,proj:isLive?proj:null,done,len,frac,sal,F,issues,isLive,invLeft:Math.max(0,invGoal-S.inv)}}
+function trackCard(){const X=trackState(view.month);if(!X)return '';const{S,L}=X;const bar=(v,max,c)=>'<div class="prog"><i style="width:'+Math.min(100,v/Math.max(1,max)*100).toFixed(1)+'%;background:'+c+'"></i></div>';
   const exC=S.extra>L?'#ef4444':X.proj&&X.proj>L*1.15?'#f59e0b':'#10b981';const invC=S.inv>=invGoal?'#10b981':'#f59e0b';
   const left=Math.max(0,L-S.extra),daysLeft=Math.max(1,X.len-X.done);
   const row=(k,v,s)=>'<div class="ivrow"><span>'+k+(s?'<small>'+s+'</small>':'')+'</span><b class="num">'+v+'</b></div>';
   return '<div class="card" id="trackCard"><div class="chead"><h3>🧭 Am I on track? · '+esc(ymLabel(X.m))+'</h3><button class="link" id="exEdit">Limit</button></div>'+
-   '<div class="sub" style="margin-bottom:8px">'+esc(dShort(X.B.s))+' – '+esc(dShort(X.B.e))+' · day '+X.done+' of '+X.len+(S.sal?' · salary '+inr(S.sal):'')+'</div>'+
+   '<div class="sub" style="margin-bottom:8px">'+esc(dShort(X.B.s))+' – '+esc(dShort(X.B.e))+(X.isLive?' · day '+X.done+' of '+X.len:' · full month')+(S.sal?' · salary '+inr(S.sal):'')+'</div>'+
    '<div class="bud"><div class="top"><span>📈 Invested</span><span class="num">'+inr(S.inv)+' <small>of '+inr(invGoal)+'</small></span></div>'+bar(S.inv,invGoal,invC)+'</div>'+
    '<div class="bud"><div class="top"><span>🛍️ Extra spending</span><span class="num">'+inr(S.extra)+' <small>of '+inr(L)+'</small></span></div>'+bar(S.extra,L,exC)+'</div>'+
    (X.issues.length?X.issues.map(i=>'<div class="ivsum '+i.lv+'">'+(i.lv==='bad'?'⛔ ':'⚠️ ')+'<b>'+esc(i.t)+'</b><br><small>'+esc(i.s)+'</small>'+(i.tag?' <button class="link" id="tagUnclear">Tag now</button>':'')+'</div>').join(''):'<div class="ivsum ok">✅ All good this month: investments on track and extras within limit.</div>')+
-   '<div class="ivsum ok" style="margin-top:6px">You can still spend <b>'+inr(left)+'</b> on extras ('+inr(left/daysLeft)+'/day)'+(X.invLeft?' after investing the remaining <b>'+inr(X.invLeft)+'</b>':'')+'.</div>'+
+   (X.isLive?'<div class="ivsum ok" style="margin-top:6px">You can still spend <b>'+inr(left)+'</b> on extras ('+inr(left/daysLeft)+'/day)'+(X.invLeft?' after investing the remaining <b>'+inr(X.invLeft)+'</b>':'')+'.</div>':'<div class="ivsum '+(S.extra<=L&&S.inv>=invGoal?'ok':'warn')+'" style="margin-top:6px">Month closed: extras '+(S.extra<=L?inr(L-S.extra)+' under':inr(S.extra-L)+' over')+' the limit, investment '+(S.inv>=invGoal?inr(S.inv-invGoal)+' above':inr(invGoal-S.inv)+' below')+' the '+inr(invGoal)+' goal.</div>')+
    '<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Where this month\'s money went</summary>'+
    row('🏠 Fixed',inr(S.fixed),'rent, EMI, bills, insurance, family')+row('🛒 Essentials',inr(S.ess),'groceries, transport, health, local shops')+row('🛍️ Extras',inr(S.extra),'shopping, eating out, entertainment, travel, card bills')+row('❓ Unclear',inr(S.unclear),'transfers to people, cash, other')+row('📈 Invested',inr(S.inv))+
    (X.F.length?'<div class="sub" style="margin:8px 2px 2px">Past months: extras '+X.F.map(x=>esc(ymLabel(x.m).split(' ')[0])+' '+inrC(x.extra)).join(' · ')+'</div>':'')+'</details></div>';
