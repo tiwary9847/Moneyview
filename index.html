@@ -309,6 +309,7 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
         <span>PDF, Excel or CSV · Axis, HDFC, SBI, ICICI, Kotak &amp; more · add several months at once</span>
       </label>
       <button class="btn small" id="gmailBtn" type="button" style="margin-top:10px;width:100%">📥 Get statements from Gmail</button>
+      <button class="btn small ghost" id="manageBtn" type="button" style="margin-top:8px;width:100%">🗂️ Loaded statements · undo last upload</button>
       <div id="pwbox" class="pwbox" hidden>
         <p id="pwmsg">This PDF is password-protected</p>
         <div class="row"><input id="pw" class="inp" style="flex:1" type="password" placeholder="PDF password" autocomplete="off"><button id="unlock" class="ibtn">Unlock</button></div>
@@ -744,7 +745,7 @@ function addTx(list,fname){
   for(const r of list){
     const base=[acct,ymd(r.date),r.type,r.amount.toFixed(2),r.desc.toLowerCase().replace(/\s+/g,' ').slice(0,60)].join('|');
     counts[base]=(counts[base]||0)+1;const id=base+'#'+counts[base];
-    if(seen.has(id))continue;seen.add(id);
+    if(seen.has(id)||DEL.has(id))continue;seen.add(id);FILEUP[fname]=FILEUP[fname]||BATCH||Date.now();
     const merchant=merchantOf(r.desc);
     const t={id,date:r.date,desc:r.desc,alt:r.alt,amount:Math.round(r.amount*100)/100,type:r.type,bal:r.bal,merchant,mkey:mkeyOf(merchant)||'unknown',file:fname,acct,seq:++SEQ};
     categorize(t);TX.push(t);added++;
@@ -775,7 +776,7 @@ async function readPdf(f,pw){
   return tx;
 }
 async function handleFiles(list,pw){
-  list=[...list];if(!list.length)return;
+  list=[...list];if(!list.length)return;BATCH=Date.now();
   const st=$('#status');const msgs=[];const stillLocked=[];
   for(const f of list){
     st.innerHTML='<span class="spin"></span>Reading '+esc(f.name)+'…';
@@ -795,7 +796,7 @@ async function handleFiles(list,pw){
   locked=stillLocked;
   $('#pwbox').hidden=!locked.length;
   if(locked.length){$('#pwmsg').innerHTML='🔐 '+esc(locked.map(f=>f.name).join(', '))+' '+(locked.length>1?'are':'is')+' password-protected'+locked.filter(f=>PWHINT[f.name]).slice(0,4).map(f=>'<br><small>💡 '+esc(f.name.split(' · ')[0].slice(0,50))+': '+esc(PWHINT[f.name])+'</small>').join('')+(locked.length>1?'<br><small>Enter one password at a time. Files it unlocks are read, the rest stay here.</small>':'');$('#pw').value='';$('#pw').focus()}
-  st.innerHTML=msgs.join('<br>');
+  st.innerHTML=msgs.join('<br>');save('mm.fileUp',FILEUP);
   showUnreadable();
   render();
 }
@@ -1152,12 +1153,13 @@ function renderInsights(){
      '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>'+(view._hasCard?'Bill payments that match an uploaded card statement are already skipped automatically. Turn on only if you upload statements for all your cards.':'Turn on if you also upload your credit-card statement, so it isn\'t counted twice.')+'</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Copy transactions<small>As CSV, to paste into Excel or Google Sheets.</small></div><button class="ibtn ghost" id="copy">Copy</button></div>'+
      '<div class="setrow"><div>Forget my category corrections<small>Also clears Claude\'s sorting.</small></div><button class="ibtn ghost" id="resetRules">Reset</button></div>'+
+     '<div class="setrow"><div>Loaded statements<small>Undo the last upload, or remove one statement or month.</small></div><button class="ibtn ghost" id="manage">Manage</button></div>'+
      '<div class="setrow"><div>Remove loaded statements<small>Start again with new files.</small></div><button class="ibtn ghost" id="clear">Clear</button></div></div>';
   $('#v-insights').innerHTML=h;wire($('#v-insights'));
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{for(const k in SPLIT)if(SPLIT[k].who===b.dataset.settle)SPLIT[k].settled=true;save('mm.split.v1',SPLIT);render();toast('Marked settled.')});$('#v-insights').querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>openSplit(b.dataset.split));if($('#remind'))$('#remind').onclick=saveReminder;if($('#gmSet'))$('#gmSet').onclick=openGmailSetup;$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{for(const k in SPLIT)if(SPLIT[k].who===b.dataset.settle)SPLIT[k].settled=true;save('mm.split.v1',SPLIT);render();toast('Marked settled.')});$('#v-insights').querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>openSplit(b.dataset.split));if($('#remind'))$('#remind').onclick=saveReminder;if($('#gmSet'))$('#gmSet').onclick=openGmailSetup;if($('#manage'))$('#manage').onclick=openManage;$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
   $('#v-insights').querySelectorAll('[data-owner]').forEach(sel=>{sel.onclick=e=>e.stopPropagation();sel.onchange=e=>{OWNER[sel.dataset.owner]=sel.value;save('mm.owner.v1',OWNER);render()}});
   $('#theme').onchange=e=>{save('mm.theme',e.target.value);applyTheme()};$('#lockb').onclick=openLock;$('#repb').onclick=openReport;$('#pwForget').onclick=()=>{PWS=[];save('mm.pw',PWS);render();toast('Saved passwords removed.')};
   if($('#tagPeople'))$('#tagPeople').onclick=()=>{view.revPeople=true;openReview()};if($('#addCash'))$('#addCash').onclick=openCash;$('#v-insights').querySelectorAll('[data-delcash]').forEach(b=>b.onclick=()=>{CASH=CASH.filter(x=>x.id!==b.dataset.delcash);save('mm.cash.v1',CASH);render()});
@@ -1587,6 +1589,28 @@ function taxYearText(){const fys=[...new Set(TX.map(t=>fyOf(t.date)))].sort();co
 async function shareTaxYear(){const t=taxYearText();try{if(navigator.share){await navigator.share({title:'Tax summary',text:t});return}}catch(e){if(e&&e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into WhatsApp or email.')}catch(e){openSheet('<pre style="white-space:pre-wrap;font-size:13px">'+esc(t)+'</pre>')}}
 
+
+/* ---------- manage statements / delete ---------- */
+let DEL=new Set(load('mm.del.v1')||[]);let FILEUP=load('mm.fileUp')||{};let BATCH=0;
+function afterDataChange(){seen.clear();TX.forEach(t=>seen.add(t.id));TX.sort((a,b)=>b.date-a.date||b.seq-a.seq);TX.forEach(t=>{t.link=null});linkTransfers();if(typeof persist==='function')persist();render()}
+function fileList(){const by={};TX.forEach(t=>{const k=t.file||'?';(by[k]=by[k]||{f:k,acct:t.acct,n:0,a:t.date,b:t.date,up:FILEUP[k]||0,seq:0});const x=by[k];x.n++;if(t.date<x.a)x.a=t.date;if(t.date>x.b)x.b=t.date;x.seq=Math.max(x.seq,t.seq||0)});
+  return Object.values(by).sort((p,q)=>(q.up-p.up)||(q.seq-p.seq))}
+function lastBatch(){const L=fileList();if(!L.length)return[];const top=L[0];return top.up?L.filter(x=>x.up===top.up):[top]}
+function removeFiles(names){const S=new Set(names);const before=TX.length;TX=TX.filter(t=>!S.has(t.file));files=files.filter(f=>!S.has(f));names.forEach(n=>delete FILEUP[n]);save('mm.fileUp',FILEUP);afterDataChange();return before-TX.length}
+function openManage(){const L=fileList();const lb=lastBatch();
+  openSheet('<div class="dhead"><h2>🗂️ Loaded statements</h2><div class="sub">'+L.length+' statement'+(L.length===1?'':'s')+' · '+TX.length+' transactions. Removing one only deletes its transactions. Your rules, budgets and settings stay.</div></div>'+
+   (lb.length?'<button class="ibtn soft" id="undoUp" style="width:100%;margin-bottom:10px">↶ Undo last upload ('+esc(lb.map(x=>x.f.split(' · ').pop()).join(', ').slice(0,60))+')</button>':'')+
+   L.map((x,i)=>'<div class="ivrow"><span>'+esc(x.f.length>60?x.f.slice(0,57)+'…':x.f)+'<small>'+esc(x.acct)+' · '+esc(dShort(x.a))+' – '+esc(dShort(x.b))+' · '+x.n+' transactions</small></span><button class="ibtn ghost" data-rmf="'+i+'">Remove</button></div>').join('')+
+   (DEL.size?'<div class="ivrow"><span>Deleted transactions<small>'+DEL.size+' kept out even if you upload the statement again</small></span><button class="ibtn ghost" id="undel">Restore</button></div>':'')+
+   '<div class="more" style="margin-top:14px"><button class="ibtn ghost" id="rmAll" style="color:#dc2626">Remove everything</button></div>');
+  const confirmBtn=(b,fn)=>{b.onclick=()=>{if(b.dataset.sure){fn();return}b.dataset.sure=1;b.textContent='Tap again to confirm';b.style.color='#dc2626';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure}},4000)}};
+  $('#shbody').querySelectorAll('[data-rmf]').forEach(b=>confirmBtn(b,()=>{const x=L[+b.dataset.rmf];const n=removeFiles([x.f]);closeSheet();toast('Removed '+n+' transactions.');if(TX.length)openManage()}));
+  if($('#undoUp'))confirmBtn($('#undoUp'),()=>{const n=removeFiles(lb.map(x=>x.f));closeSheet();toast('Last upload undone: '+n+' transactions removed.')});
+  if($('#undel'))$('#undel').onclick=()=>{DEL.clear();save('mm.del.v1',[]);closeSheet();toast('Done. Upload the statement again to bring them back.')};
+  confirmBtn($('#rmAll'),()=>{closeSheet();removeFiles(fileList().map(x=>x.f));TX=[];files=[];afterDataChange();go('overview');toast('All statements removed.')});
+}
+function deleteTx(id){DEL.add(id);save('mm.del.v1',[...DEL]);TX=TX.filter(t=>t.id!==id);afterDataChange()}
+
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -1935,7 +1959,7 @@ function restore(){
   const st=load(STORE);if(!st||!Array.isArray(st.tx))return 0;
   for(const r of st.tx){const[y,m,d]=r.d.split('-').map(Number);const merchant=merchantOf(r.s);
     const t={id:r.i,date:new Date(y,m-1,d),desc:r.s,alt:r.a||undefined,amount:r.m,type:r.t?'credit':'debit',bal:r.b,merchant,mkey:mkeyOf(merchant)||'unknown',file:r.f,acct:r.c||r.f,seq:r.q};
-    if(seen.has(t.id))continue;seen.add(t.id);categorize(t);TX.push(t);SEQ=Math.max(SEQ,t.seq||0)}
+    if(seen.has(t.id)||DEL.has(t.id))continue;seen.add(t.id);categorize(t);TX.push(t);SEQ=Math.max(SEQ,t.seq||0)}
   files=st.files||[];TX.sort((a,b)=>b.date-a.date||b.seq-a.seq);linkTransfers();
   return TX.length;
 }
@@ -1976,6 +2000,7 @@ function openTx(id){
   if(t.type==='debit'){const b=document.createElement('div');b.className='more';b.innerHTML='<button class="ibtn '+(REFW[t.id]?'ghost':'soft')+'" id="refb">'+(REFW[t.id]?'✕ Stop watching for a refund':'↩️ Expecting a refund')+'</button>';$('#shbody').appendChild(b);b.innerHTML+='<button class="ibtn soft" id="splb">👥 '+(SPLIT[t.id]?'Split with '+esc(SPLIT[t.id].who)+' ('+inr(SPLIT[t.id].amt)+')':'Split')+'</button>';$('#splb').onclick=()=>openSplit(t.id);$('#refb').onclick=()=>{if(REFW[t.id])delete REFW[t.id];else REFW[t.id]=ymd(new Date());save('mm.refund.v1',REFW);openTx(t.id);render();toast(REFW[t.id]?'Watching for the refund. You\'ll be alerted if it doesn\'t arrive.':'Stopped watching.')}}
   if($('#shAll'))$('#shAll').onclick=()=>{closeSheet();go('transactions',{mkey:t.mkey,mname:t.merchant,cat:'all',type:'all',limit:80})};
   $('#shbody').querySelectorAll('.txr').forEach(b=>b.onclick=()=>openTx(b.dataset.id));
+  {const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn ghost" id="delb" style="color:#dc2626">🗑 Delete this transaction</button>';$('#shbody').appendChild(d);$('#delb').onclick=()=>{const x=$('#delb');if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to delete';return}closeSheet();deleteTx(t.id);toast('Transaction deleted. Undo it in Loaded statements.')}}
 }
 function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on');openId=null}
 function setCat(id,cat){
@@ -2056,7 +2081,7 @@ $('#unlock').onclick=()=>{const pw=$('#pw').value;if(!pw)return;handleFiles(lock
 $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()});
 $('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
 $('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
-$('#gmailBtn').onclick=gmailImport;
+$('#gmailBtn').onclick=gmailImport;$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
 $('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
 $('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
 document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));
