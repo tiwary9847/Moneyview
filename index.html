@@ -188,6 +188,14 @@ button{font:inherit;color:inherit}
 .insi{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;padding:12px;border-radius:16px;background:var(--surface2)}
 .insi .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--surface)}
 .insi p{margin:0;font-size:13.5px;line-height:1.5}
+.hc{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.hc:last-child{border:0}
+.hc .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;font-size:17px}
+.hc .ic.ok{background:color-mix(in srgb,#10b981 15%,transparent)}.hc .ic.warn{background:color-mix(in srgb,#f59e0b 18%,transparent)}.hc .ic.bad{background:color-mix(in srgb,#ef4444 16%,transparent)}
+.hc .t{flex:1;min-width:0;font-size:13.5px;line-height:1.35}.hc .t small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.bud{margin:12px 0}.bud .top{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:700;margin-bottom:6px}.bud .top small{color:var(--mut);font-weight:600}.bud .sub.over{color:#dc2626;font-weight:700}.bud .sub.near{color:#d97706;font-weight:700}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.mchips span{font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,#10b981 14%,transparent);color:#047857}.mchips span.miss{background:color-mix(in srgb,#ef4444 14%,transparent);color:#b91c1c}
+.rv{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.rv .t{flex:1;min-width:0}.rv .t b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rv .t small{color:var(--mut);font-size:12px}.rv .sel{max-width:132px;font-size:12px;padding:7px 26px 7px 9px}.rv .ibtn{padding:8px 11px}
+.binp{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.binp span{flex:1;font-size:13.5px;min-width:0}.binp small{display:block;color:var(--mut);font-size:11.5px}.binp input{width:112px;font:600 14px "Plus Jakarta Sans",system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:right}
 .setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
 .setrow:last-child{border:0}.setrow small{display:block;color:var(--mut);font-size:12px}
 .sw{position:relative;width:44px;height:26px;flex:0 0 44px}.sw input{opacity:0;width:0;height:0}
@@ -903,6 +911,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
+  h+=healthCard();
   if(sampleFn&&uncAll.length){
     const s=P.filter(t=>t.src==='default'&&t.type==='debit').reduce((a,t)=>a+t.amount,0);
     h+='<div class="card aibar" id="aibar"><p><b>'+uncAll.length+' transactions</b> are filed under a default category'+(s?' ('+inr(s)+' this period)':'')+'. Claude can read the names and sort them properly.</p><button class="ibtn" id="aibtn">✨ Ask Claude to categorize</button></div>';
@@ -925,6 +934,7 @@ function renderOverview(){
   drawDonut(cats,S.spent);
   wire($('#v-overview'));
   if($('#aibtn'))$('#aibtn').onclick=aiCategorize;
+  wireHealth($('#v-overview'));
 }
 function drawDonut(cats,total){
   const svg=$('#donut');if(!svg)return;const R=72,Cc=2*Math.PI*R;let off=0;
@@ -969,10 +979,10 @@ function renderCategories(){
       '<div><div class="amt num">'+inr(g.s)+'</div><div class="prog"><i style="width:'+(tot?Math.max(2,g.s/tot*100):0).toFixed(1)+'%;background:'+C(g.k).c+'"></i></div></div>'+
       '<div class="tm">'+top.map(m=>'<div><span>'+esc(m.items[0].merchant)+'</span><b class="num">'+inr(m.s)+'</b></div>').join('')+'</div></button>'};
   const outTot=out.reduce((s,g)=>s+g.s,0),inTot=inc.reduce((s,g)=>s+g.s,0);
-  let h='<div class="sect">Money out · '+inr(outTot)+'</div><div class="g3">'+(out.map(g=>card(g,outTot)).join('')||'<p class="empty">No payments in this period.</p>')+'</div>';
+  let h=budgetCard()+'<div class="sect">Money out · '+inr(outTot)+'</div><div class="g3">'+(out.map(g=>card(g,outTot)).join('')||'<p class="empty">No payments in this period.</p>')+'</div>';
   h+='<div class="sect">Money in · '+inr(inTot)+'</div><div class="g3">'+(inc.map(g=>card(g,inTot)).join('')||'<p class="empty">No credits in this period.</p>')+'</div>';
   h+='<p class="sub" style="text-align:center">Tap a category to see its transactions. Investments and self transfers aren\'t counted as spending.</p>';
-  $('#v-categories').innerHTML=h;wire($('#v-categories'));
+  $('#v-categories').innerHTML=h;wire($('#v-categories'));wireHealth($('#v-categories'));
 }
 
 /* ---------- transactions ---------- */
@@ -1050,8 +1060,12 @@ function renderInsights(){
   h+='<div class="card"><div class="chead"><h3>Your accounts</h3><span class="sub">'+accs.length+' linked</span></div>'+accs.map(a=>{const T=TX.filter(t=>t.acct===a);const st=stats(T);const lb=T.filter(t=>t.bal!=null).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];const ds=T.map(t=>+t.date);
     return '<button class="mi" data-acctgo="'+esc(a)+'"><span class="av" style="background:var(--accbg);color:var(--acc)">🏦</span><span class="t"><b>'+esc(a)+'</b><small>'+T.length+' transactions · '+esc(dShort(new Date(Math.min(...ds))))+' – '+esc(dShort(new Date(Math.max(...ds))))+'</small><small><span class="pos">In '+inr(st.inS)+'</span> · <span class="neg">Out '+inr(st.out)+'</span></small></span><span class="a">'+(lb?'<b class="num">'+inr(lb.bal)+'</b><small>balance</small>':'')+'</span></button>'}).join('')+
     (accs.length>1?'<p class="sub" style="margin:8px 6px 0">Money moved between these accounts is matched automatically and marked 🔁 Self Transfer, so it isn\'t counted as spending or income.</p>':'<p class="sub" style="margin:8px 6px 0">Add statements from your other banks with <b>Add statement</b>. Each account is detected automatically.</p>')+'</div>';
+  h+=coverageCard();
   // settings
   h+='<div class="card"><div class="chead"><h3>Settings</h3></div>'+
+     '<div class="setrow"><div>Back up my data<small>'+(load('mm.lastBackup')?'Last backup '+daysAgo(load('mm.lastBackup')):'Never backed up')+'. Includes transactions, your categories and budgets.</small></div><button class="ibtn ghost" id="bak">Back up</button></div>'+
+     '<div class="setrow"><div>Restore from backup<small>Adds a backup file to what\'s here. Use it on a new phone.</small></div><label class="ibtn ghost" style="cursor:pointer">Restore<input type="file" id="rest" accept=".json,application/json" hidden></label></div>'+
+     '<div class="setrow"><div>Monthly budgets<small>'+(Object.keys(budgets).length?Object.keys(budgets).length+' limits set':'Not set')+'</small></div><button class="ibtn ghost" id="budb">Edit</button></div>'+
      '<div class="setrow"><div>Keep my data on this device<small>Saved only in this browser so it\'s here next time. Nothing is uploaded.</small></div><label class="sw"><input type="checkbox" id="keep"'+(view.keep?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>Turn on if you also upload your credit-card statement, so it isn\'t counted twice.</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Copy transactions<small>As CSV, to paste into Excel or Google Sheets.</small></div><button class="ibtn ghost" id="copy">Copy</button></div>'+
@@ -1061,9 +1075,144 @@ function renderInsights(){
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;$('#budb').onclick=openBudgets;$('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
+  if(view.scrollTo){const el=document.getElementById(view.scrollTo);view.scrollTo=null;if(el)setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'start'}),60)}
   $('#resetRules').onclick=()=>{userRules={};aiRules={};save('mm.rules.v1',{});save('mm.ai.v1',{});recategorize();render();toast('Category corrections cleared.')};
   $('#clear').onclick=()=>{TX=[];seen.clear();files=[];unreadable=[];view.acct='all';try{localStorage.removeItem(STORE)}catch(e){};view.month='all';view.cat='all';view.mkey=null;$('#status').innerHTML='';go('overview')};
+}
+
+/* ---------- checks: review, budgets, coverage, backup ---------- */
+let budgets=load('mm.budget.v1')||{};
+const TOTAL='__total';
+const sgn=t=>t.type==='credit'?t.amount:-t.amount;
+const latestMonth=()=>{const m=allMonths();return view.month!=='all'?view.month:m[m.length-1]};
+function avgMonthly(cat){let ms=allMonths();if(!ms.length)return 0;if(ms.length>=3)ms=ms.slice(1,-1);const M=new Set(ms);return SC().filter(t=>M.has(ym(t.date))&&isSpend(t)&&(cat===TOTAL||t.cat===cat)).reduce((a,t)=>a+t.amount,0)/ms.length}
+function budgetRows(m){
+  const T=SC().filter(t=>ym(t.date)===m&&isSpend(t));const rows=[];
+  for(const k in budgets){if(!(budgets[k]>0))continue;const s=(k===TOTAL?T:T.filter(t=>t.cat===k)).reduce((a,t)=>a+t.amount,0);rows.push({k,b:budgets[k],s,p:s/budgets[k]})}
+  return rows.sort((a,b)=>(b.k===TOTAL)-(a.k===TOTAL)||b.p-a.p);
+}
+function reviewGroups(){return groupBy(SC().filter(t=>t.src==='default'&&!C(t.cat).neutral),t=>t.type+':'+t.mkey)}
+function coverage(){
+  const today=new Date();const out=[];
+  for(const a of accounts()){
+    if(view.acct!=='all'&&a!==view.acct)continue;
+    const T=TX.filter(t=>t.acct===a).sort((x,y)=>x.date-y.date||x.seq-y.seq);if(!T.length)continue;
+    const first=T[0].date,last=T[T.length-1].date;
+    const have=new Set(T.map(t=>ym(t.date)));const months=[];
+    for(let d=new Date(first.getFullYear(),first.getMonth(),1);d<=last;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push(ym(d));
+    const missing=months.filter(m=>!have.has(m));
+    const byDay=new Map();for(const t of T){const k=+t.date;if(!byDay.has(k))byDay.set(k,[]);byDay.get(k).push(t)}
+    let prevEnd=null,prevDay=null,checked=0;const breaks=[];
+    for(const[k,L]of byDay){
+      if(L.some(t=>t.bal==null)){prevEnd=null;continue}
+      const net=L.reduce((s,t)=>s+sgn(t),0);
+      const starts=L.map(t=>t.bal-sgn(t)).filter(s=>L.some(t=>Math.abs(t.bal-(s+net))<1));
+      let start=starts.find(s=>prevEnd!=null&&Math.abs(s-prevEnd)<1);
+      if(start==null)start=starts.length?starts[0]:null;
+      if(prevEnd!=null&&start!=null){checked++;if(Math.abs(start-prevEnd)>=1)breaks.push({from:prevDay,to:new Date(k),diff:start-prevEnd})}
+      prevEnd=start!=null?start+net:L.reduce((a,t)=>t.seq>a.seq?t:a).bal;prevDay=new Date(k);
+    }
+    const stale=Math.floor((today-last)/864e5);
+    out.push({a,first,last,months,have,missing,breaks,checked,hasBal:T.some(t=>t.bal!=null),stale});
+  }
+  return out;
+}
+const daysAgo=ts=>{const d=Math.floor((Date.now()-ts)/864e5);return d<=0?'today':d===1?'yesterday':d+' days ago'};
+function healthCard(){
+  const cov=coverage();const rows=[];
+  const row=(lvl,ic,html,sub,btn,act)=>rows.push('<div class="hc"><span class="ic '+lvl+'">'+ic+'</span><span class="t">'+html+(sub?'<small>'+sub+'</small>':'')+'</span>'+(btn?'<button class="ibtn '+(lvl==='ok'?'ghost':'soft')+'" data-hc="'+act+'">'+btn+'</button>':'')+'</div>');
+  // statements complete
+  const br=cov.flatMap(c=>c.breaks.map(b=>({...b,a:c.a}))),miss=cov.flatMap(c=>c.missing.map(m=>({m,a:c.a})));
+  if(br.length)row('bad','⚠️','<b>'+br.length+' gap'+(br.length>1?'s':'')+' in your statements</b>','Balance jumps in '+esc(shortAcct(br[0].a))+' between '+esc(dShort(br[0].from))+' and '+esc(dShort(br[0].to))+' ('+inr(Math.abs(br[0].diff))+' not in any file). Upload the statement covering it.','Details','cov');
+  else if(miss.length)row('warn','📅','<b>'+miss.length+' month'+(miss.length>1?'s':'')+' missing</b>',esc(miss.slice(0,3).map(x=>ymLabel(x.m)+' ('+shortAcct(x.a)+')').join(', ')),'Details','cov');
+  else row('ok','✅','<b>No missing transactions</b>',cov.some(c=>c.hasBal)?'Balances add up in every statement.':'All months are covered.','','');
+  // stale
+  const st=cov.filter(c=>c.stale>35);
+  if(st.length)row('warn','🕒','<b>Newer statement needed</b>',esc(st.map(c=>shortAcct(c.a)+' ends '+dShort(c.last)).join(' · ')),'Upload','up');
+  // review
+  const rg=reviewGroups();
+  if(rg.length){const s=rg.filter(g=>g.k[0]==='d').reduce((a,g)=>a+g.s,0);row('warn','📝','<b>'+rg.length+' payee'+(rg.length>1?'s':'')+' to review</b>',rg.reduce((a,g)=>a+g.n,0)+' transactions'+(s?', '+inr(s)+' spent':'')+' are in a guessed category.','Review','rev')}
+  else row('ok','🏷️','<b>Every transaction is categorised</b>','','','');
+  // budgets
+  const m=latestMonth(),bR=budgetRows(m);
+  if(!bR.length)row('warn','🎯','<b>No monthly budget yet</b>','Set limits and the app warns you before you overspend.','Set','bud');
+  else{const over=bR.filter(r=>r.p>1),near=bR.filter(r=>r.p>.8&&r.p<=1);
+    if(over.length)row('bad','🎯','<b>Over budget in '+over.length+' categor'+(over.length>1?'ies':'y')+'</b>',esc(ymLabel(m))+': '+esc(over.slice(0,3).map(r=>(r.k===TOTAL?'Total':r.k)+' '+Math.round(r.p*100)+'%').join(', ')),'View','budv');
+    else if(near.length)row('warn','🎯','<b>Close to budget</b>',esc(ymLabel(m))+': '+esc(near.slice(0,3).map(r=>(r.k===TOTAL?'Total':r.k)+' '+Math.round(r.p*100)+'%').join(', ')),'View','budv');
+    else row('ok','🎯','<b>Within budget</b>',esc(ymLabel(m))+': all '+bR.length+' limits on track','View','budv')}
+  // backup
+  const lb=load('mm.lastBackup');
+  row(lb&&Date.now()-lb<30*864e5?'ok':'warn','💾','<b>'+(lb?'Backed up '+daysAgo(lb):'Not backed up yet')+'</b>','Save a copy so you never lose your history.','Back up','bak');
+  return '<div class="card"><div class="chead"><h3>Health check</h3><span class="sub">so nothing is missed</span></div>'+rows.join('')+'</div>';
+}
+function wireHealth(root){
+  root.querySelectorAll('[data-hc]').forEach(b=>b.onclick=()=>{const a=b.dataset.hc;
+    if(a==='cov')go('insights',{scrollTo:'covcard'});else if(a==='up'){view.showUpload=true;render();window.scrollTo({top:0})}
+    else if(a==='rev')openReview();else if(a==='bud')openBudgets();else if(a==='budv')go('categories');else if(a==='bak')backup()})
+}
+function openSheet(h){$('#shbody').innerHTML=h;$('#shbody').scrollTop=0;$('#sheet').classList.add('on');$('#scrim').classList.add('on');openId=null}
+function openReview(){
+  const rg=reviewGroups();
+  if(!rg.length){closeSheet();toast('All done. Everything is categorised.');return}
+  const opts=cur=>Object.keys(CATS).map(k=>'<option value="'+esc(k)+'"'+(k===cur?' selected':'')+'>'+esc(C(k).e+' '+k)+'</option>').join('');
+  let h='<div class="dhead"><h2>Review categories</h2><div class="sub">'+rg.length+' payees the app had to guess. Pick a category, or tap ✓ if the guess is right. Your choice is remembered for future statements.</div></div>';
+  h+=rg.slice(0,60).map(g=>{const t=g.items[0];return '<div class="rv">'+avatar(t.cat)+'<span class="t"><b>'+esc(t.merchant)+'</b><small>'+(t.type==='debit'?'Paid ':'Received ')+inr(g.s)+' · '+g.n+'×'+(details(t).vpa?' · '+esc(details(t).vpa):'')+'</small></span><select class="sel" data-rk="'+esc(t.id)+'">'+opts(t.cat)+'</select><button class="ibtn soft" data-ok="'+esc(t.id)+'" title="Guess is right">✓</button></div>'}).join('');
+  if(rg.length>60)h+='<p class="sub">Showing the 60 largest. The rest appear after you review these.</p>';
+  openSheet(h);
+  $('#shbody').querySelectorAll('[data-rk]').forEach(s=>s.onchange=()=>{setCat(s.dataset.rk,s.value);openReview()});
+  $('#shbody').querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{const t=TX.find(x=>x.id===b.dataset.ok);setCat(t.id,t.cat);openReview()});
+}
+function openBudgets(){
+  const cats=OUT_CATS.filter(k=>!C(k).neutral&&k!=='Investments');
+  const avg={};for(const k of [TOTAL,...cats])avg[k]=avgMonthly(k);
+  const r500=n=>Math.max(500,Math.ceil(n/500)*500);
+  const line=k=>'<div class="binp"><span>'+(k===TOTAL?'<b>💰 Total spending</b>':esc(C(k).e+' '+k))+'<small>'+(avg[k]?'avg '+inr(avg[k])+'/month':'no spending yet')+'</small></span><input type="number" inputmode="numeric" min="0" step="100" data-bk="'+esc(k)+'" value="'+(budgets[k]||'')+'" placeholder="No limit"></div>';
+  let h='<div class="dhead"><h2>Monthly budgets</h2><div class="sub">Leave blank for no limit. You\'ll see a warning at 80% and when you go over.</div></div>';
+  h+='<div class="more" style="margin:0 0 8px"><button class="ibtn soft" id="bSuggest">✨ Fill from my average</button></div>';
+  h+=line(TOTAL)+cats.filter(k=>avg[k]>0).map(line).join('')+'<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Other categories</summary>'+cats.filter(k=>!(avg[k]>0)).map(line).join('')+'</details>';
+  h+='<div class="more" style="display:flex;gap:8px;justify-content:center;margin-top:14px"><button class="ibtn" id="bSave">Save budgets</button><button class="ibtn ghost" id="bClear">Clear all</button></div>';
+  openSheet(h);
+  $('#bSuggest').onclick=()=>$('#shbody').querySelectorAll('[data-bk]').forEach(i=>{const a=avg[i.dataset.bk];if(a>0&&!i.value)i.value=r500(a)});
+  $('#bSave').onclick=()=>{budgets={};$('#shbody').querySelectorAll('[data-bk]').forEach(i=>{const v=parseFloat(i.value);if(v>0)budgets[i.dataset.bk]=v});save('mm.budget.v1',budgets);closeSheet();render();toast(Object.keys(budgets).length?'Budgets saved.':'Budgets cleared.')};
+  $('#bClear').onclick=()=>{budgets={};save('mm.budget.v1',budgets);closeSheet();render();toast('Budgets cleared.')};
+}
+function budgetCard(){
+  const m=latestMonth();if(!m)return '';const rows=budgetRows(m);
+  if(!rows.length)return '<div class="card aibar"><p><b>🎯 Set a monthly budget</b><br><span class="sub">Get a warning before a category runs over. You can start from your average spending.</span></p><button class="ibtn" data-hc="bud">Set budgets</button></div>';
+  const [y,mo]=m.split('-').map(Number);const dim=new Date(y,mo,0).getDate();const now=new Date();const isCur=now.getFullYear()===y&&now.getMonth()+1===mo;
+  return '<div class="card"><div class="chead"><h3>Budgets · '+esc(ymLabel(m))+'</h3><button class="link" data-hc="bud">Edit</button></div>'+rows.map(r=>{const lvl=r.p>1?'over':r.p>.8?'near':'';const col=r.p>1?'#ef4444':r.p>.8?'#f59e0b':(r.k===TOTAL?'var(--acc)':C(r.k).c);
+    return '<div class="bud"><div class="top"><span>'+(r.k===TOTAL?'💰 Total spending':esc(C(r.k).e+' '+r.k))+'</span><span class="num">'+inr(r.s)+' <small>of '+inr(r.b)+'</small></span></div><div class="prog"><i style="width:'+Math.min(100,r.p*100).toFixed(1)+'%;background:'+col+'"></i></div><small class="sub '+lvl+'">'+(r.p>1?inr(r.s-r.b)+' over':inr(r.b-r.s)+' left'+(isCur?' · '+(dim-now.getDate())+' days to go':''))+'</small></div>'}).join('')+'</div>';
+}
+function coverageCard(){
+  const cov=coverage();
+  return '<div class="card" id="covcard"><div class="chead"><h3>Statement coverage</h3><span class="sub">what\'s loaded</span></div>'+cov.map(c=>
+    '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b style="font-size:14px">🏦 '+esc(c.a)+'</b><div class="sub">'+esc(fullDate(c.first))+' → '+esc(fullDate(c.last))+'</div><div class="mchips">'+c.months.map(m=>'<span class="'+(c.have.has(m)?'':'miss')+'">'+esc(ymLabel(m))+'</span>').join('')+'</div>'+
+    (c.breaks.length?c.breaks.map(b=>'<p class="sub neg" style="margin:4px 0">⚠️ Missing transactions between '+esc(dShort(b.from))+' and '+esc(dShort(b.to))+': the balance changes by '+inr(Math.abs(b.diff))+' with nothing recorded. Upload the statement for those dates.</p>').join(''):c.hasBal?'<p class="sub pos" style="margin:4px 0">✓ Balances add up across '+(c.checked+1)+' days. No transactions missing.</p>':'<p class="sub" style="margin:4px 0">This statement has no running balance, so gaps can\'t be checked.</p>')+
+    (c.stale>35?'<p class="sub" style="margin:4px 0">🕒 Ends '+c.stale+' days ago. Add the newer statement.</p>':'')+'</div>').join('')+'</div>';
+}
+/* backup & restore */
+function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets}}
+async function backup(){
+  if(!TX.length){toast('Nothing to back up yet.');return}
+  const name='money-map-backup-'+ymd(new Date())+'.json';
+  const blob=new Blob([JSON.stringify(snapshot())],{type:'application/json'});
+  try{const f=new File([blob],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:'Money Map backup'});save('mm.lastBackup',Date.now());render();toast('Backup shared. Keep it in Drive or email it to yourself.');return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  save('mm.lastBackup',Date.now());render();toast('Backup saved: '+name);
+}
+function restoreBackup(file){
+  const r=new FileReader();r.onload=()=>{try{
+    const b=JSON.parse(r.result);if(b.app!=='moneymap'||!b.data||!Array.isArray(b.data.tx))throw 0;
+    userRules=Object.assign({},b.rules||{},userRules);aiRules=Object.assign({},b.ai||{},aiRules);budgets=Object.assign({},b.budgets||{},budgets);
+    save('mm.rules.v1',userRules);save('mm.ai.v1',aiRules);save('mm.budget.v1',budgets);
+    const before=TX.length;const cur=load(STORE);
+    const merged={v:1,files:[...new Set([...(cur&&cur.files||files),...(b.data.files||[])])],tx:[...(cur&&cur.tx||[]),...b.data.tx]};
+    localStorage.setItem(STORE,JSON.stringify(merged));
+    TX=[];seen.clear();restore();recategorize();go('overview');toast('Backup restored: '+(TX.length-before)+' new transactions added.');
+  }catch(e){toast('That file isn\'t a Money Map backup.')}};r.readAsText(file);
 }
 
 /* ---------- on-device storage ---------- */
