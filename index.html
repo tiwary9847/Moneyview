@@ -866,7 +866,8 @@ async function aiReadPdf(){
 }
 
 /* ---------- UI state ---------- */
-Object.assign(view,{cycle:!!load('mm.cycle'),revPeople:false,acct:'all',keep:load('mm.keep')!==false,v:'overview',type:'all',method:'all',sort:'new',mkey:null,mname:'',limit:80,exclCC:false,showUpload:false});
+if(load('mm.cycleV2')==null){save('mm.cycle',true);save('mm.cycleV2',1)}
+Object.assign(view,{cycle:load('mm.cycle')!==false,revPeople:false,acct:'all',keep:load('mm.keep')!==false,v:'overview',type:'all',method:'all',sort:'new',mkey:null,mname:'',limit:80,exclCC:false,showUpload:false});
 const VIEWS={overview:'Overview',categories:'Categories',transactions:'Transactions',plan:'Plan',insights:'Insights'};
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fullDate=d=>d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
@@ -937,7 +938,7 @@ window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEW
 
 /* ---------- main render ---------- */
 function render(){
-  SAL=null;view._hasCard=TX.some(t=>isCardAcct(t.acct));
+  SAL=null;CYA=null;view._hasCard=TX.some(t=>isCardAcct(t.acct));
   const has=TX.length>0;
   const showUp=!has||view.showUpload||locked.length>0||unreadable.length>0;
   $('#uploadCard').hidden=!showUp;
@@ -969,7 +970,7 @@ function renderOverview(){
   const cats=groupBy(S.spendTx,t=>t.cat);
   const uncAll=TX.filter(t=>t.src==='default');
   let h='';
-  h+='<div class="hero"><div class="k">Spent · '+esc(periodLabel())+(accounts().length>1?' · '+esc(view.acct==='all'?'All accounts':view.acct):'')+'</div><div class="big num">'+inr(S.spent)+'</div><div class="hs">≈ '+inr(S.spent/S.days)+' a day · '+S.spendTx.length+' payments'+(()=>{const F=forecast();return F&&(view.month===F.m||view.month==='all')&&!view.cycle?' · <b>'+esc(ymLabel(F.m))+' forecast '+inr(F.fc)+'</b>':''})()+'</div>'+
+  h+='<div class="hero"><div class="k">Spent · '+esc(periodLabel())+(accounts().length>1?' · '+esc(view.acct==='all'?'All accounts':view.acct):'')+'</div><div class="big num">'+inr(S.spent)+'</div><div class="hs">≈ '+inr(S.spent/S.days)+' a day · '+S.spendTx.length+' payments'+(()=>{const F=forecast();return F&&(view.month===F.m||view.month==='all')?' · <b>'+esc(ymLabel(F.m))+' forecast '+inr(F.fc)+'</b>':''})()+'</div>'+
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
@@ -1141,7 +1142,7 @@ function renderInsights(){
      '<div class="setrow"><div>Theme</div><select class="sel" id="theme">'+[['auto','Same as phone'],['light','Light'],['dark','Dark']].map(([v,l])=>'<option value="'+v+'"'+((load('mm.theme')||'auto')===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
      '<div class="setrow"><div>Monthly upload reminder<small>Adds a repeating reminder on the 2nd of every month to your phone calendar.</small></div><button class="ibtn ghost" id="remind">Add</button></div>'+
      '<div class="setrow"><div>Saved PDF passwords<small>'+(PWS.length?PWS.length+' saved on this device. Locked statements open automatically.':'None yet. Passwords you enter are remembered.')+'</small></div><button class="ibtn ghost" id="pwForget"'+(PWS.length?'':' disabled')+'>Forget</button></div>'+
-     '<div class="setrow"><div>Salary-to-salary months<small>Each month runs from one salary credit to the next instead of 1st to 1st.</small></div><label class="sw"><input type="checkbox" id="cycle"'+(view.cycle?' checked':'')+'><span></span></label></div>'+
+     '<div class="setrow"><div>Salary months<small>On: each month runs from salary day (last day of the month) to the day before the next salary. Salary on 31 Oct starts <b>November</b>. Off: 1st to 1st.</small></div><label class="sw"><input type="checkbox" id="cycle"'+(view.cycle?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Savings rate target (%)<small>Shown on the Savings rate chart.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" max="100" id="savt" value="'+saveTarget+'"></div>'+
      '<div class="setrow"><div>Credit card bill limit<small>Alert when card bill payments in a month go above this. 0 turns it off.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" step="1000" id="cclim" value="'+ccLimit+'"></div>'+
      '<div class="setrow"><div>Monthly budgets<small>'+(Object.keys(budgets).length?Object.keys(budgets).length+' limits set':'Not set')+'</small></div><button class="ibtn ghost" id="budb">Edit</button></div>'+
@@ -1168,9 +1169,19 @@ function renderInsights(){
 /* ---------- salary cycle ---------- */
 let SAL=null;
 function salaryDates(){if(SAL)return SAL;const d=TX.filter(t=>t.type==='credit'&&t.cat==='Salary'&&t.amount>=20000).map(t=>+t.date).sort((a,b)=>a-b);const out=[];for(const x of d)if(!out.length||x-out[out.length-1]>20*864e5)out.push(x);return SAL=out}
-function cycleOf(d){const S=salaryDates();let s=null;for(const x of S){if(x<=+d)s=x;else break}return s==null?ym(d):ym(new Date(s+7*864e5))}
-const pm=t=>view.cycle&&salaryDates().length?cycleOf(t.date):ym(t.date);
-function cycleRange(m){const S=salaryDates();const i=S.findIndex(x=>ym(new Date(x+7*864e5))===m);if(i<0)return '';return dShort(new Date(S[i]))+' – '+(S[i+1]?dShort(new Date(S[i+1]-864e5)):'now')}
+let CYA=null;
+/* salary month: starts on the last day of each month (or the actual salary credit if it lands within a few days of it) */
+function cycleAnchors(){if(CYA)return CYA;const ds=TX.map(t=>+t.date);if(!ds.length)return CYA=[];
+  const a=new Date(Math.min(...ds)),b=new Date(Math.max(Date.now(),...ds));const sal=TX.filter(t=>t.type==='credit'&&t.cat==='Salary'&&t.amount>=20000).map(t=>+t.date);const out=[];
+  for(let y=a.getFullYear(),m=a.getMonth()-1;y<b.getFullYear()||(y===b.getFullYear()&&m<=b.getMonth()+1);m++){if(m>11){m=0;y++}if(m<0){m=11;y--}
+    const end=+new Date(y,m+1,0);const act=sal.filter(x=>x>=end-6*864e5&&x<=end+3*864e5).sort((p,q)=>p-q)[0];out.push(act||end)}
+  return CYA=out.sort((p,q)=>p-q)}
+const cycLabel=x=>ym(new Date(x+7*864e5));
+function cycleOf(d){const S=cycleAnchors();let s=null;for(const x of S){if(x<=+d)s=x;else break}return s==null?ym(d):cycLabel(s)}
+const cyc=d=>view.cycle?cycleOf(d):ym(d);
+function cycBounds(m){const[y,mo]=m.split('-').map(Number);if(!view.cycle)return{s:new Date(y,mo-1,1),e:new Date(y,mo,0)};const A=cycleAnchors();const i=A.findIndex(x=>cycLabel(x)===m);if(i<0)return{s:new Date(y,mo-1,1),e:new Date(y,mo,0)};return{s:new Date(A[i]),e:new Date(A[i+1]?A[i+1]-864e5:A[i]+29*864e5)}}
+const pm=t=>cyc(t.date);
+function cycleRange(m){const S=cycleAnchors();const i=S.findIndex(x=>cycLabel(x)===m);if(i<0)return '';return dShort(new Date(S[i]))+' – '+(S[i+1]&&S[i+1]<=Date.now()?dShort(new Date(S[i+1]-864e5)):S[i+1]?dShort(new Date(S[i+1]-864e5)):'now')}
 
 /* ---------- recurring detection (all accounts) ---------- */
 function recurringAll(){
@@ -1198,26 +1209,27 @@ function bankBalance(){let s=0,n=0,asOf=null;for(const a of accounts()){if(isCar
 
 /* ---------- forecast ---------- */
 function forecast(){
-  const now=new Date();const m=ym(now);const T=TX.filter(t=>ym(t.date)===m);if(!T.length)return null;
-  const last=lastDataDate();if(ym(last)!==m)return null;
+  const now=new Date();const m=cyc(now);const T=TX.filter(t=>cyc(t.date)===m);if(!T.length)return null;
+  const last=lastDataDate();if(cyc(last)!==m)return null;const B=cycBounds(m);
   const spent=T.filter(isSpend).reduce((a,t)=>a+t.amount,0);
-  const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();const left=Math.max(0,dim-last.getDate());
+  const left=Math.max(0,Math.round((+B.e-+last)/864e5));
   const rec=recurringAll();const recKeys=new Set(rec.map(r=>r.key.split('|')[0]));
-  const prev=[...new Set(TX.map(t=>ym(t.date)))].sort().filter(x=>x<m);const full=prev.length>=3?prev.slice(1):prev;
-  const varSpend=TX.filter(t=>full.includes(ym(t.date))&&isSpend(t)&&!recKeys.has(t.type+':'+t.mkey)).reduce((a,t)=>a+t.amount,0);
-  const daysFull=full.reduce((a,x)=>{const[y,mo]=x.split('-').map(Number);return a+new Date(y,mo,0).getDate()},0)||30;
+  const prev=[...new Set(TX.map(t=>cyc(t.date)))].sort().filter(x=>x<m);const full=prev.length>=3?prev.slice(1):prev;
+  const varSpend=TX.filter(t=>full.includes(cyc(t.date))&&isSpend(t)&&!recKeys.has(t.type+':'+t.mkey)).reduce((a,t)=>a+t.amount,0);
+  const daysFull=full.reduce((a,x)=>{const b=cycBounds(x);return a+Math.round((+b.e-+b.s)/864e5)+1},0)||30;
   const daily=varSpend/daysFull;
-  const due=rec.filter(r=>r.type==='debit'&&isSpend(r.t)).map(r=>({r,d:nextDate(r,last)})).filter(x=>ym(x.d)===m);
+  const due=rec.filter(r=>r.type==='debit'&&isSpend(r.t)).map(r=>({r,d:nextDate(r,last)}))
+  .filter(x=>+x.d>+last&&+x.d<=+B.e+864e5);
   const dueS=due.reduce((a,x)=>a+x.r.avg,0);
   const fc=spent+dueS+daily*left;
-  const prevAvg=full.length?full.reduce((a,x)=>a+TX.filter(t=>ym(t.date)===x&&isSpend(t)).reduce((p,t)=>p+t.amount,0),0)/full.length:0;
-  return{m,spent,fc,left,daily,due,dueS,prevAvg,end:new Date(now.getFullYear(),now.getMonth()+1,0)};
+  const prevAvg=full.length?full.reduce((a,x)=>a+TX.filter(t=>cyc(t.date)===x&&isSpend(t)).reduce((p,t)=>p+t.amount,0),0)/full.length:0;
+  return{m,spent,fc,left,daily,due,dueS,prevAvg,end:B.e};
 }
 
 /* ---------- habits ---------- */
 const CREEP=[['🛵 Food delivery',t=>/swiggy|zomato|eatsure/i.test(t.desc)&&!/instamart/i.test(t.desc)],['⚡ Quick commerce',t=>/blinkit|zepto|instamart|bbnow|bigbasket/i.test(t.desc)],['🍽️ Eating out',t=>t.cat==='Food & Dining'&&!/swiggy|zomato|eatsure/i.test(t.desc)],['🛍️ Shopping',t=>t.cat==='Shopping'],['🎬 Entertainment',t=>t.cat==='Entertainment & Subscriptions'],['💇 Personal care',t=>t.cat==='Personal Care'],['🚕 Transport',t=>t.cat==='Transport & Fuel'],['🏪 Local shops',t=>t.cat==='Local Shops & Vendors']];
 function fullMonths(){const ms=[...new Set(SC().map(t=>pm(t)))].sort();const real=TX.filter(t=>!t.manual);if(!real.length)return[];const first=new Date(Math.min(...real.map(t=>+t.date))),last=new Date(Math.max(...real.map(t=>+t.date)));
-  return ms.filter((m,i)=>{if(view.cycle){if(!cycleRange(m))return false;const S=salaryDates();const i2=S.findIndex(x=>ym(new Date(x+7*864e5))===m);return i2>=0&&i2<S.length-1}
+  return ms.filter((m,i)=>{if(view.cycle){const B=cycBounds(m);return +first<=+B.s+2*864e5&&+last>=+B.e-864e5}
     if(i===0&&first.getDate()>5)return false;const[y,mo]=m.split('-').map(Number);const end=new Date(y,mo,0);return !(m===ms[ms.length-1]&&last<new Date(+end-2*864e5))}).slice(-6)}
 function creepCard(){
   const ms=fullMonths();if(ms.length<2)return '';
@@ -1628,15 +1640,15 @@ let invGoal=load('mm.invGoal');if(invGoal==null)invGoal=50000;
 function investMonths(){
   if(!TX.length)return[];
   const first=new Date(Math.min(...TX.map(t=>+t.date)));const now=new Date();
-  return [...new Set(TX.map(t=>ym(t.date)))].sort().map(m=>{
-    const T=TX.filter(t=>ym(t.date)===m&&t.type==='debit'&&t.cat==='Investments');const s=T.reduce((a,t)=>a+t.amount,0);
-    const[y,mo]=m.split('-').map(Number);
-    const st=m===ym(now)?'current':(m===ym(first)&&first.getDate()>5)?'partial':'done';
-    return{m,s,T,st,short:Math.max(0,invGoal-s),end:new Date(y,mo,0)};
+  return [...new Set(TX.map(t=>cyc(t.date)))].sort().map(m=>{
+    const T=TX.filter(t=>cyc(t.date)===m&&t.type==='debit'&&t.cat==='Investments');const s=T.reduce((a,t)=>a+t.amount,0);
+    const B=cycBounds(m);
+    const st=(+now>=+B.s&&+now<=+B.e+864e5)?'current':(+first>+B.s+4*864e5)?'partial':'done';
+    return{m,s,T,st,short:Math.max(0,invGoal-s),end:B.e};
   });
 }
 let ccLimit=load('mm.ccLimit');if(ccLimit==null)ccLimit=10000;
-function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>ym(t.date)))].sort().slice(-7).map(m=>{const T=TX.filter(t=>ym(t.date)===m&&t.type==='debit'&&!isCardAcct(t.acct)&&(t.cat==='Credit Card Bill'||(t.link&&/credit ?card|cred/i.test(t.desc))));const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:m===ym(now)}}).filter(x=>x.s>ccLimit)}
+function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>cyc(t.date)))].sort().slice(-7).map(m=>{const B=cycBounds(m);const T=TX.filter(t=>cyc(t.date)===m&&t.type==='debit'&&!isCardAcct(t.acct)&&(t.cat==='Credit Card Bill'||(t.link&&/credit ?card|cred/i.test(t.desc))));const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:+now>=+B.s&&+now<=+B.e+864e5}}).filter(x=>x.s>ccLimit)}
 function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
 function invAlert(){
   const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length)return;
