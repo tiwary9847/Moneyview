@@ -376,6 +376,7 @@ const CATS={
  'Personal Care':{c:'#d946ef',e:'💇'},
  'Gifts & Donations':{c:'#f43f5e',e:'🎁'},
  'Local Shops & Vendors':{c:'#f59e0b',e:'🏪'},
+ 'Parents & Family':{c:'#e11d48',e:'👪'},
  'Transfers to People':{c:'#3b82f6',e:'👥'},
  'Self Transfer':{c:'#64748b',e:'🔁',neutral:1},
  'Other':{c:'#94a3b8',e:'❓'},
@@ -670,6 +671,8 @@ function personalCat(t){if(t.type!=='debit')return null;const s=t.desc+' '+t.mer
   if(/outward rem|foreign remit/i.test(s))return 'Investments';
   if(/tanishq/i.test(s))return 'Investments';
   if(/kavindra\s*kumar/i.test(s)&&Math.abs(t.amount-7600)<1)return 'Investments';
+  if(/prashit\s*kumar/i.test(s)&&Math.abs(t.amount-11000)<1)return 'EMI & Loans';
+  if(/raushan\s*kumar/i.test(s))return 'Parents & Family';
   return null}
 function categorize(t){
   const key=t.type+':'+t.mkey;
