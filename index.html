@@ -1153,7 +1153,7 @@ function renderInsights(){
      '<div class="setrow"><div>Don\'t count credit-card bill payments as spending<small>'+(view._hasCard?'Bill payments that match an uploaded card statement are already skipped automatically. Turn on only if you upload statements for all your cards.':'Turn on if you also upload your credit-card statement, so it isn\'t counted twice.')+'</small></div><label class="sw"><input type="checkbox" id="exclCC"'+(view.exclCC?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Copy transactions<small>As CSV, to paste into Excel or Google Sheets.</small></div><button class="ibtn ghost" id="copy">Copy</button></div>'+
      '<div class="setrow"><div>Forget my category corrections<small>Also clears Claude\'s sorting.</small></div><button class="ibtn ghost" id="resetRules">Reset</button></div>'+
-     '<div class="setrow"><div>Loaded statements<small>Undo the last upload, or remove one statement or month.</small></div><button class="ibtn ghost" id="manage">Manage</button></div>'+
+     '<div class="setrow"><div>Loaded statements<small>Undo the last upload or remove any one statement.</small></div><button class="ibtn ghost" id="manage">Manage</button></div>'+
      '<div class="setrow"><div>Remove loaded statements<small>Start again with new files.</small></div><button class="ibtn ghost" id="clear">Clear</button></div></div>';
   $('#v-insights').innerHTML=h;wire($('#v-insights'));
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
