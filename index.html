@@ -766,6 +766,7 @@ async function readSheet(f){
 async function readPdf(f,pw){
   const buf=new Uint8Array(await f.arrayBuffer());
   const lines=await pdfToLines(buf,pw);
+  if(isCasText(lines.slice(0,80).map(l=>l.text).join(' '))){const c=parseCAS(lines);if(c){const r=[];r.cas=c;r.acct='';return r}}
   const tx=parsePdfLines(lines);
   let hi=lines.findIndex(l=>/date/i.test(l.text)&&/(debit|withdraw|\bdr\b)/i.test(l.text)&&/(credit|deposit|\bcr\b)/i.test(l.text));if(hi<0)hi=60;
   tx.acct=detectAccount(lines.slice(0,Math.max(hi,12)).map(l=>l.text).join('\n'),f.name);
@@ -781,6 +782,7 @@ async function handleFiles(list,pw){
       if(/\.pdf$/i.test(f.name)&&!window.pdfjsLib)throw new Error('PDF reader not loaded');
       if(!/\.pdf$/i.test(f.name)&&!window.XLSX)throw new Error('Spreadsheet reader not loaded');
       let tx;if(/\.pdf$/i.test(f.name)){const tries=pw?[pw]:[undefined,...PWS];let le=null;for(const p of tries){try{tx=await readPdf(f,p);if(p&&!PWS.includes(p)){PWS.unshift(p);save('mm.pw',PWS)}break}catch(e){if(e&&e.name==='PasswordException'){le=e;continue}throw e}}if(!tx)throw le}else tx=await readSheet(f);
+      if(tx.cas){addCAS(tx.cas,f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+esc(tx.cas.src)+' CAS, portfolio '+inr(tx.cas.total)+' on '+esc(dShort(new Date(tx.cas.asOf)))+'. Net worth updated (Plan tab).</span>');continue}
       const n=addTx(tx,f.name);
       if(tx.length){files.push(f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+tx.length+' transactions'+(n<tx.length?' ('+(tx.length-n)+' duplicates skipped)':'')+'</span>')}
       else msgs.push('<span class="err">✗ '+esc(f.name)+": couldn't find transactions in this layout.</span>");
@@ -919,7 +921,8 @@ function stats(P){
   const sum=a=>a.reduce((s,t)=>s+t.amount,0);
   const spendTx=P.filter(isSpend);
   const dates=P.map(t=>+t.date);const days=dates.length?Math.max(1,Math.round((Math.max(...dates)-Math.min(...dates))/864e5)+1):1;
-  return{inS:sum(inT),inN:inT.length,out:sum(outT),spendTx,spent:sum(spendTx),inv:sum(P.filter(t=>t.type==='debit'&&t.cat==='Investments')),days};
+  const sh=a=>a.reduce((x,t)=>x+splitShare(t),0);
+  return{inS:sum(inT),inN:inT.length,out:sum(outT)-sh(outT),spendTx,spent:sum(spendTx)-sh(spendTx),inv:sum(P.filter(t=>t.type==='debit'&&t.cat==='Investments')),days};
 }
 function groupBy(list,keyFn){const g={};for(const t of list){const k=keyFn(t);(g[k]=g[k]||{k,s:0,n:0,items:[]});g[k].s+=t.amount;g[k].n++;g[k].items.push(t)}return Object.values(g).sort((a,b)=>b.s-a.s)}
 
@@ -1126,7 +1129,7 @@ function renderInsights(){
   h+='<div class="card"><div class="chead"><h3>Your accounts</h3><span class="sub">'+accs.length+' linked</span></div>'+accs.map(a=>{const T=TX.filter(t=>t.acct===a);const st=stats(T);const lb=T.filter(t=>t.bal!=null).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];const ds=T.map(t=>+t.date);
     return '<button class="mi" data-acctgo="'+esc(a)+'"><span class="av" style="background:var(--accbg);color:var(--acc)">🏦</span><span class="t"><b>'+esc(a)+'</b><small>'+T.length+' transactions · '+esc(dShort(new Date(Math.min(...ds))))+' – '+esc(dShort(new Date(Math.max(...ds))))+'</small><small><span class="pos">In '+inr(st.inS)+'</span> · <span class="neg">Out '+inr(st.out)+'</span></small></span><span class="a">'+(lb?'<b class="num">'+inr(lb.bal)+'</b><small>balance</small>':'')+'</span></button>'}).join('')+
     (accs.length>1?'<p class="sub" style="margin:8px 6px 0">Money moved between these accounts is matched automatically and marked 🔁 Self Transfer, so it isn\'t counted as spending or income.</p>':'<p class="sub" style="margin:8px 6px 0">Add statements from your other banks with <b>Add statement</b>. Each account is detected automatically.</p>')+'</div>';
-  h+='<div class="g2">'+savingsCard()+creepCard()+'</div><div class="g2">'+unusualCard()+subsCard()+'</div><div class="g2">'+peopleCard()+cashCard()+'</div><div class="g2">'+paydayCard()+refundCard()+'</div><div class="g2">'+yearCard()+familyCard()+'</div>';
+  h+='<div class="g2">'+savingsCard()+creepCard()+'</div><div class="g2">'+unusualCard()+subsCard()+'</div><div class="g2">'+peopleCard()+cashCard()+'</div><div class="g2">'+paydayCard()+refundCard()+'</div><div class="g2">'+yearCard()+familyCard()+'</div>'+splitCard();
   h+=coverageCard();
   // settings
   h+='<div class="card"><div class="chead"><h3>Settings</h3></div>'+
@@ -1136,6 +1139,7 @@ function renderInsights(){
      '<div class="setrow"><div>Monthly report<small>One-page summary to save as PDF or share on WhatsApp.</small></div><button class="ibtn ghost" id="repb">Open</button></div>'+
      '<div class="setrow"><div>App lock<small>'+(load('mm.lock')?'On'+(load('mm.lock').cred?' · PIN + fingerprint':' · PIN'):'Off. Ask for a PIN when the app opens.')+'</small></div><button class="ibtn ghost" id="lockb">'+(load('mm.lock')?'Change':'Set up')+'</button></div>'+
      '<div class="setrow"><div>Theme</div><select class="sel" id="theme">'+[['auto','Same as phone'],['light','Light'],['dark','Dark']].map(([v,l])=>'<option value="'+v+'"'+((load('mm.theme')||'auto')===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+     '<div class="setrow"><div>Monthly upload reminder<small>Adds a repeating reminder on the 2nd of every month to your phone calendar.</small></div><button class="ibtn ghost" id="remind">Add</button></div>'+
      '<div class="setrow"><div>Saved PDF passwords<small>'+(PWS.length?PWS.length+' saved on this device. Locked statements open automatically.':'None yet. Passwords you enter are remembered.')+'</small></div><button class="ibtn ghost" id="pwForget"'+(PWS.length?'':' disabled')+'>Forget</button></div>'+
      '<div class="setrow"><div>Salary-to-salary months<small>Each month runs from one salary credit to the next instead of 1st to 1st.</small></div><label class="sw"><input type="checkbox" id="cycle"'+(view.cycle?' checked':'')+'><span></span></label></div>'+
      '<div class="setrow"><div>Savings rate target (%)<small>Shown on the Savings rate chart.</small></div><input class="goalin" type="number" inputmode="numeric" min="0" max="100" id="savt" value="'+saveTarget+'"></div>'+
@@ -1150,7 +1154,7 @@ function renderInsights(){
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{for(const k in SPLIT)if(SPLIT[k].who===b.dataset.settle)SPLIT[k].settled=true;save('mm.split.v1',SPLIT);render();toast('Marked settled.')});$('#v-insights').querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>openSplit(b.dataset.split));if($('#remind'))$('#remind').onclick=saveReminder;$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
   $('#v-insights').querySelectorAll('[data-owner]').forEach(sel=>{sel.onclick=e=>e.stopPropagation();sel.onchange=e=>{OWNER[sel.dataset.owner]=sel.value;save('mm.owner.v1',OWNER);render()}});
   $('#theme').onchange=e=>{save('mm.theme',e.target.value);applyTheme()};$('#lockb').onclick=openLock;$('#repb').onclick=openReport;$('#pwForget').onclick=()=>{PWS=[];save('mm.pw',PWS);render();toast('Saved passwords removed.')};
   if($('#tagPeople'))$('#tagPeople').onclick=()=>{view.revPeople=true;openReview()};if($('#addCash'))$('#addCash').onclick=openCash;$('#v-insights').querySelectorAll('[data-delcash]').forEach(b=>b.onclick=()=>{CASH=CASH.filter(x=>x.id!==b.dataset.delcash);save('mm.cash.v1',CASH);render()});
@@ -1287,7 +1291,7 @@ function loanCard(){
     if(!L||!(L.out>0))return '<div class="loan"><div class="lt"><b>'+esc(t.merchant)+'</b><small>'+inr(emi)+' a month · '+g.n+' payments seen ('+inr(g.s)+')</small></div><button class="ibtn soft" data-loan="'+esc(g.k)+'">Set amount</button></div>';
     const paid=g.items.filter(x=>ymd(x.date)>L.asOf).reduce((a,x)=>a+x.amount,0);const rem=Math.max(0,L.out-paid);const n=Math.ceil(rem/emi);const end=new Date();end.setMonth(end.getMonth()+n);
     const pct=L.total>0?Math.min(100,(1-rem/L.total)*100):Math.min(100,paid/L.out*100);
-    return '<div class="loan"><div class="lt"><b>'+esc(L.name||t.merchant)+'</b><small>'+inr(rem)+' left · '+inr(emi)+'/month</small><div class="prog"><i style="width:'+pct.toFixed(1)+'%;background:#10b981"></i></div><small>'+(rem?'Cleared in about <b>'+n+' month'+(n>1?'s':'')+'</b> ('+esc(end.toLocaleString('en-IN',{month:'short',year:'numeric'}))+')':'🎉 Fully paid')+'</small></div><button class="ibtn ghost" data-loan="'+esc(g.k)+'">Edit</button></div>'}).join('')+'</div>';
+    return '<div class="loan"><div class="lt"><b>'+esc(L.name||t.merchant)+'</b><small>'+inr(rem)+' left · '+inr(emi)+'/month</small><div class="prog"><i style="width:'+pct.toFixed(1)+'%;background:#10b981"></i></div><small>'+(rem?'Cleared in about <b>'+n+' month'+(n>1?'s':'')+'</b> ('+esc(end.toLocaleString('en-IN',{month:'short',year:'numeric'}))+')':'🎉 Fully paid')+'</small>'+(rem?'<button class="ibtn soft" style="margin-top:6px" data-prepay="'+esc(g.k)+'">⚡ Pay off faster</button>':'')+'</div><button class="ibtn ghost" data-loan="'+esc(g.k)+'">Edit</button></div>'}).join('')+'</div>';
 }
 function openLoan(k){
   const g=loanGroups().find(x=>x.k===k);const t=g.items[0];const L=LOANS[k]||{};
@@ -1349,12 +1353,125 @@ function forecastCard(){
    '<div class="ivsum '+(over?'bad':'ok')+'">'+(over?'⚠️ On track to spend <b>'+inr(F.fc-F.prevAvg)+' more</b> than a usual month. Slow down on extras.':'✅ On track: around or below your usual month.')+'</div><p class="sub" style="margin:4px 2px 0">Includes '+inr(F.dueS)+' of regular payments still due and about '+inr(F.daily)+'/day of everyday spending.</p></div>';
 }
 function renderPlan(){
-  let h=forecastCard()+upcomingCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>';
+  let h=forecastCard()+upcomingCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+returnsCard();
   $('#v-plan').innerHTML=h;wire($('#v-plan'));
   $('#editTax').onclick=openTax;$('#addGoal').onclick=()=>openGoal(null);$('#v-plan').querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>openGoal(b.dataset.goal));
   $('#v-plan').querySelectorAll('[data-loan]').forEach(b=>b.onclick=()=>openLoan(b.dataset.loan));
   $('#editHome').onclick=openHome;$('#editNW').onclick=openNW;
+  $('#v-plan').querySelectorAll('[data-prepay]').forEach(b=>b.onclick=()=>openPrepay(b.dataset.prepay));
+  $('#v-plan').querySelectorAll('.casIn').forEach(i=>i.onchange=e=>{handleFiles(e.target.files);e.target.value=''});
 }
+
+/* ---------- CAS (CAMS / KFintech / NSDL / CDSL) ---------- */
+let CAS=load('mm.cas.v1')||[];let SPLIT=load('mm.split.v1')||{};
+const CASAMT=/(?:INR|Rs\.?|₹)?\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})/;
+function isCasText(t){return /consolidated\s+account\s+statement|\bCAS\b/i.test(t)&&/(CAMS|KFin|Karvy|NSDL|CDSL|folio|ISIN|mutual fund)/i.test(t)}
+function parseCAS(lines){
+  const T=lines.map(l=>l.text);const all=T.join('\n');const num=s=>parseFloat(String(s).replace(/,/g,''));
+  const MO={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const pd=s=>{let m=s.match(/(\d{1,2})[-\s\/]([A-Za-z]{3})[A-Za-z]*[-\s\/,]*(\d{4})/);if(m&&MO[m[2].toLowerCase()]!=null)return new Date(+m[3],MO[m[2].toLowerCase()],+m[1]);m=s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);return m?new Date(+m[3],+m[2]-1,+m[1]):null};
+  let asOf=null;const hd=T.slice(0,40).join(' ');const m1=hd.match(/(?:to|as on|as of|ending)\s*:?\s*(\d{1,2}[-\s\/][A-Za-z]{3,9}[-\s\/,]*\d{4}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{4})/i);if(m1)asOf=pd(m1[1]);
+  const items=[];
+  // CAMS / KFintech detailed: "Market Value on <date>: INR x"
+  T.forEach((t,i)=>{const mv=t.match(/Market\s+Value\s+on\s+([^:]+):\s*(?:INR|Rs\.?|₹)?\s*([\d,]+\.\d{2})/i);if(!mv)return;
+    if(!asOf)asOf=pd(mv[1]);let name='';for(let j=i;j>=Math.max(0,i-40);j--){const s=T[j];if(/(fund|scheme|plan|growth|ELSS|index|ETF)/i.test(s)&&!/(market value|closing unit|nav on|folio no|opening unit|cost value)/i.test(s)){name=s.replace(/^[A-Z0-9]{2,8}\s*-\s*/,'').replace(/\s*-?\s*ISIN.*$/i,'').replace(/\(Advisor.*$/i,'').replace(/Registrar.*$/i,'').trim();break}}
+    let cost=null;for(let j=i;j<=Math.min(T.length-1,i+3);j++){const c=T[j].match(/(?:Total\s+)?Cost\s+Value\s*:?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+\.\d{2})/i);if(c){cost=num(c[1]);break}}
+    items.push({name:name||'Mutual fund',value:num(mv[2]),cost,kind:'mf'})});
+  let total=items.reduce((a,x)=>a+x.value,0);
+  // NSDL / CDSL summary tables
+  if(!items.length){
+    const kinds=[[/equit(y|ies)|shares/i,'eq'],[/mutual\s*fund/i,'mf'],[/bond|debenture/i,'bond'],[/government\s+securit|g-?sec|SGB|gold\s+bond/i,'gsec']];
+    let grand=0;
+    T.forEach(t=>{if(/(grand\s+total|total\s+portfolio\s+value|portfolio\s+value|consolidated\s+portfolio|total\s+value)/i.test(t)){const a=[...t.matchAll(/((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})/g)].map(m=>num(m[1]));if(a.length)grand=Math.max(grand,a[a.length-1])}});
+    const seen={};
+    for(const t of T.slice(0,200)){if(/total|grand/i.test(t))continue;for(const [re,k] of kinds){if(re.test(t)){const a=[...t.matchAll(/((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})/g)].map(m=>num(m[1]));if(a.length&&!seen[k]){const v=a[a.length-1];if(v>0&&(!grand||v<=grand*1.001)){seen[k]=1;items.push({name:{eq:'Shares (demat)',mf:'Mutual funds',bond:'Bonds',gsec:'Govt. securities & SGB'}[k],value:v,cost:null,kind:k})}}break}}}
+    total=grand||items.reduce((a,x)=>a+x.value,0);
+  }
+  if(!(total>0))return null;
+  const src=/NSDL/i.test(all)?'NSDL':/CDSL/i.test(all)?'CDSL':/CAMS/.test(all)&&/KFin|Karvy/i.test(all)?'CAMS + KFintech':/KFin|Karvy/i.test(all)?'KFintech':'CAMS';
+  return {asOf:ymd(asOf||new Date()),total,items,src,cost:items.every(x=>x.cost!=null)&&items.length?items.reduce((a,x)=>a+x.cost,0):null};
+}
+function addCAS(c,fname){CAS=CAS.filter(x=>!(x.asOf===c.asOf&&x.src===c.src));c.file=fname;CAS.push(c);CAS.sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS);
+  const last=latestCAS();if(last){NW.mf=last.total;save('mm.nw.v1',NW)}}
+function latestCAS(){if(!CAS.length)return null;const d=CAS[CAS.length-1].asOf;const same=CAS.filter(x=>x.asOf===d);
+  // NSDL/CDSL CAS already includes MF folios; if several sources on one date, use the biggest (consolidated) one
+  return same.sort((a,b)=>b.total-a.total)[0]}
+function xirr(F){if(F.length<2)return null;const t0=F[0].d;const f=r=>F.reduce((a,x)=>a+x.a/Math.pow(1+r,(x.d-t0)/31557600000),0);
+  let lo=-0.99,hi=10,flo=f(lo),fhi=f(hi);if(flo*fhi>0)return null;for(let i=0;i<200;i++){const m=(lo+hi)/2,fm=f(m);if(Math.abs(fm)<0.01)return m;if(flo*fm<0){hi=m;fhi=fm}else{lo=m;flo=fm}}return (lo+hi)/2}
+function mfInvTx(){return TX.filter(t=>t.type==='debit'&&t.cat==='Investments'&&!/outward rem|foreign|tanishq|gold/i.test(t.desc))}
+function returnsCard(){
+  const L=latestCAS();
+  if(!L)return '<div class="card"><div class="chead"><h3>📊 Investment returns</h3><label class="link" style="cursor:pointer">Upload CAS<input type="file" class="casIn" accept=".pdf" hidden></label></div><p class="sub" style="margin:4px 2px">Upload your <b>CAS</b> (Consolidated Account Statement) PDF to see today\'s real value of all your mutual funds and shares, your profit, and your yearly return.</p><div class="ivsum ok">How to get it: go to <b>camsonline.com</b> → Statements → CAS – CAMS+KFintech (detailed), or wait for the monthly NSDL/CDSL CAS email. The PDF password is usually your PAN in capitals.</div></div>';
+  const first=CAS.filter(x=>x.src===L.src)[0];let xr=null,flows=null;
+  let days=0;if(first&&first.asOf<L.asOf){const d0=new Date(first.asOf),d1=new Date(L.asOf);days=Math.round((d1-d0)/864e5);let F;
+    if(first.cost!=null&&L.cost!=null){flows=L.cost-first.cost;F=[{d:+d0,a:-first.total},{d:(+d0+ +d1)/2,a:-flows},{d:+d1,a:L.total}]}
+    else{const inv=mfInvTx().filter(t=>t.date>d0&&t.date<=d1&&/groww|clearing|indian cl|mutual|zerodha|upstox|kuvera|ncl|bse|mf/i.test(t.desc));flows=inv.reduce((a,t)=>a+t.amount,0);F=[{d:+d0,a:-first.total}].concat(inv.map(t=>({d:+t.date,a:-t.amount}))).concat([{d:+d1,a:L.total}]).sort((a,b)=>a.d-b.d)}
+    if(days>=25)xr=xirr(F)}
+  const gain=L.cost!=null?L.total-L.cost:null;
+  const top=L.items.slice().sort((a,b)=>b.value-a.value).slice(0,8);
+  return '<div class="card"><div class="chead"><h3>📊 Investment returns</h3><label class="link" style="cursor:pointer">Update CAS<input type="file" class="casIn" accept=".pdf" hidden></label></div>'+
+   '<div class="big num" style="font-size:28px;font-weight:800">'+inr(L.total)+'</div><div class="sub">'+esc(L.src)+' CAS · value on '+esc(dShort(new Date(L.asOf)))+' · now used in your net worth</div>'+
+   (gain!=null?'<div class="ivsum '+(gain>=0?'ok':'bad')+'">Invested '+inr(L.cost)+' → profit <b>'+(gain>=0?'+':'−')+inr(Math.abs(gain))+'</b> ('+(gain/L.cost*100).toFixed(1)+'%)</div>':'')+
+   (xr!=null?'<div class="ivsum '+(xr>=0?'ok':'bad')+'">Since '+esc(dShort(new Date(first.asOf)))+': '+inr(first.total)+' → '+inr(L.total)+' with '+inr(flows)+' added. Yearly return (XIRR) <b>'+(xr*100).toFixed(1)+'%</b>'+(days<180?'<br><small>Based on only '+days+' days, so it will jump around. It settles once you have 6+ months of CAS.</small>':'')+'</div>':'<p class="sub" style="margin:6px 2px">Upload next month\'s CAS too and the app will work out your real yearly return (XIRR), counting every SIP in between.</p>')+
+   top.map(x=>'<div class="ivrow"><span>'+esc(x.name)+(x.cost!=null?'<small>cost '+inr(x.cost)+' · '+(x.value>=x.cost?'+':'−')+inr(Math.abs(x.value-x.cost))+'</small>':'')+'</span><b class="num">'+inr(x.value)+'</b></div>').join('')+
+   (L.items.length>8?'<p class="sub" style="margin:4px 2px">+ '+(L.items.length-8)+' more</p>':'')+'</div>';
+}
+
+/* ---------- loan prepayment ---------- */
+function amort(P,r,emi){let n=0,I=0;while(P>0.5&&n<1200){const i=P*r/1200;if(emi<=i)return null;I+=i;P=P+i-emi;n++}return{n,I}}
+function openPrepay(k){
+  const g=loanGroups().find(x=>x.k===k);const L=LOANS[k]||{};const emi=g.items.slice().sort((a,b)=>b.date-a.date)[0].amount;
+  const rem=Math.max(0,(L.out||0)-g.items.filter(x=>ymd(x.date)>L.asOf).reduce((a,x)=>a+x.amount,0));
+  openSheet('<div class="dhead"><h2>Pay off '+esc(L.name||g.items[0].merchant)+' faster</h2><div class="sub">'+inr(rem)+' left · '+inr(emi)+'/month</div></div>'+
+   '<div class="lab">Interest rate (% per year, 0 for an interest-free loan)</div><input class="inp fld" id="ppR" type="number" step="0.1" inputmode="decimal" value="'+(L.rate??'')+'" placeholder="e.g. 10.5">'+
+   '<div class="lab">One-time extra payment</div><input class="inp fld" id="ppL" type="number" inputmode="numeric" placeholder="₹ e.g. 50000">'+
+   '<div class="lab">Extra every month</div><input class="inp fld" id="ppM" type="number" inputmode="numeric" placeholder="₹ e.g. 2000">'+
+   '<div id="ppOut" style="margin-top:12px"></div>');
+  const calc=()=>{const r=parseFloat($('#ppR').value)||0;const ls=parseFloat($('#ppL').value)||0;const mx=parseFloat($('#ppM').value)||0;
+    if($('#ppR').value!==''){L.rate=r;LOANS[k]=L;save('mm.loan.v1',LOANS)}
+    const a=amort(rem,r,emi),b=amort(Math.max(0,rem-ls),r,emi+mx);
+    if(!a){$('#ppOut').innerHTML='<div class="ivsum bad">The EMI doesn\'t cover the interest at this rate. Check the numbers.</div>';return}
+    const dm=a.n-b.n,ds=a.I-b.I;const e0=new Date(),e1=new Date();e0.setMonth(e0.getMonth()+a.n);e1.setMonth(e1.getMonth()+b.n);
+    $('#ppOut').innerHTML='<div class="ivrow"><span>Now<small>closes '+esc(e0.toLocaleString('en-IN',{month:'short',year:'numeric'}))+'</small></span><b class="num">'+a.n+' months · '+inr(a.I)+' interest</b></div>'+
+     ((ls||mx)?'<div class="ivrow"><span>With extra payments<small>closes '+esc(e1.toLocaleString('en-IN',{month:'short',year:'numeric'}))+'</small></span><b class="num">'+b.n+' months · '+inr(b.I)+' interest</b></div><div class="ivsum ok">You finish <b>'+dm+' month'+(dm===1?'':'s')+' earlier</b>'+(r>0?' and save <b>'+inr(ds)+'</b> in interest':'')+'.</div>'+(r>0&&r<8.5?'<p class="sub" style="margin:4px 2px">This loan\'s rate is low. Investing the extra money may earn more than the interest you save.</p>':''):'<p class="sub" style="margin:4px 2px">Enter an extra amount to see how much sooner you\'d be free.</p>')};
+  ['#ppR','#ppL','#ppM'].forEach(s=>$(s).oninput=calc);calc();
+}
+
+/* ---------- shared expenses ---------- */
+function openSplit(id){const t=TX.find(x=>x.id===id);const S=SPLIT[id]||{};const names=[...new Set(Object.values(SPLIT).map(s=>s.who))];
+  openSheet('<div class="dhead"><h2>Split '+inr(t.amount)+'</h2><div class="sub">'+esc(t.merchant)+' · '+esc(dShort(t.date))+'</div></div>'+
+   '<div class="lab">Who owes you?</div><input class="inp fld" id="spW" list="spNames" value="'+esc(S.who||'')+'" placeholder="Name"><datalist id="spNames">'+names.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
+   '<div class="lab">Their share</div><input class="inp fld" id="spA" type="number" inputmode="numeric" value="'+(S.amt||Math.round(t.amount/2))+'">'+
+   '<div class="more" style="margin-top:8px"><button class="ibtn soft" data-sp="2">½</button><button class="ibtn soft" data-sp="3">⅓</button><button class="ibtn soft" data-sp="4">¼</button></div>'+
+   '<div class="more" style="margin-top:16px">'+(SPLIT[id]?'<button class="ibtn ghost" id="spDel">Remove split</button>':'')+'<button class="ibtn" id="spSave">Save</button></div>');
+  $('#shbody').querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>$('#spA').value=Math.round(t.amount/+b.dataset.sp));
+  $('#spSave').onclick=()=>{const who=$('#spW').value.trim();const amt=parseFloat($('#spA').value)||0;if(!who||!(amt>0)){toast('Enter a name and amount.');return}SPLIT[id]={who,amt:Math.min(amt,t.amount),settled:S.settled||false};save('mm.split.v1',SPLIT);closeSheet();render();toast(who+' owes you '+inr(amt)+'.')};
+  if($('#spDel'))$('#spDel').onclick=()=>{delete SPLIT[id];save('mm.split.v1',SPLIT);closeSheet();render();toast('Split removed.')};
+}
+function splitShare(t){const s=SPLIT[t.id];return s?s.amt:0}
+function splitCard(){
+  const E=Object.entries(SPLIT).map(([id,s])=>({id,s,t:TX.find(x=>x.id===id)})).filter(x=>x.t);
+  const open=E.filter(x=>!x.s.settled);const by=groupBy(open,x=>x.s.who);
+  const tot=open.reduce((a,x)=>a+x.s.amt,0);
+  const paid=who=>{const k=who.toLowerCase().split(/\s+/)[0];if(k.length<3)return 0;const since=Math.min(...open.filter(x=>x.s.who===who).map(x=>+x.t.date));return TX.filter(t=>t.type==='credit'&&+t.date>=since&&(t.desc+' '+t.merchant).toLowerCase().includes(k)).reduce((a,t)=>a+t.amount,0)};
+  return '<div class="card"><div class="chead"><h3>👥 Shared expenses</h3>'+(tot?'<span class="num" style="font-weight:700;color:#10b981">'+inr(tot)+' owed to you</span>':'')+'</div>'+
+   (by.length?by.map(g=>{const p=paid(g.k);return '<div class="ivrow"><span>'+esc(g.k)+'<small>'+g.items.length+' expense'+(g.items.length>1?'s':'')+(p?' · received '+inr(p)+' from them since':'')+'</small></span><span><b class="num">'+inr(g.items.reduce((a,x)=>a+x.s.amt,0))+'</b> <button class="ibtn soft" data-settle="'+esc(g.k)+'">✓ Settled</button></span></div>'+
+     g.items.map(x=>'<div class="ivrow" style="padding-left:12px;opacity:.8"><span style="font-size:13px">'+esc(x.t.merchant)+'<small>'+esc(dShort(x.t.date))+' · you paid '+inr(x.t.amount)+'</small></span><button class="link" data-split="'+esc(x.id)+'">'+inr(x.s.amt)+'</button></div>').join('')}).join(''):
+     '<p class="sub" style="margin:4px 2px">Paid for a trip, dinner or rent with someone? Open that payment and tap <b>👥 Split</b>. Only your share then counts as your spending.</p>')+'</div>';
+}
+
+/* ---------- statements to upload ---------- */
+function staleAccounts(){const now=new Date();if(!TX.length)return[];const pmEnd=new Date(now.getFullYear(),now.getMonth(),0);if(now.getDate()<3)pmEnd.setMonth(pmEnd.getMonth(),0);
+  return accounts().map(a=>{const d=new Date(Math.max(...TX.filter(t=>t.acct===a&&!t.manual).map(t=>+t.date)));return{a,d}}).filter(x=>x.d<new Date(pmEnd.getFullYear(),pmEnd.getMonth(),pmEnd.getDate()-3))}
+function reminderIcs(){const d=new Date();d.setMonth(d.getMonth()+(d.getDate()>=2?1:0),2);const ds=ymd(d).replace(/-/g,'');
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MoneyMap//EN','BEGIN:VEVENT','UID:moneymap-upload-'+ds+'@moneymap','DTSTAMP:'+ds+'T000000Z','DTSTART;VALUE=DATE:'+ds,'RRULE:FREQ=MONTHLY;BYMONTHDAY=2','SUMMARY:Upload bank statements to Money Map','DESCRIPTION:Download last month\'s Axis\\, IDFC and credit card statements (and CAS) and upload them at https://tiwary9847.github.io/Moneyview/','BEGIN:VALARM','TRIGGER:PT9H','ACTION:DISPLAY','DESCRIPTION:Upload statements to Money Map','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  return ics}
+async function saveReminder(){const name='money-map-monthly-reminder.ics';const data=reminderIcs();
+  if(window.claude&&window.claude.use){try{const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data});toast('Saved. Open the file to add it to your calendar.');return}}catch(e){}}
+  const blob=new Blob([data],{type:'text/calendar'});
+  try{const f=new File([blob],name,{type:'text/calendar'});if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:'Monthly reminder'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Open the downloaded file to add the reminder to your calendar.')}
+
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -1522,9 +1639,10 @@ let ccLimit=load('mm.ccLimit');if(ccLimit==null)ccLimit=10000;
 function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>ym(t.date)))].sort().slice(-7).map(m=>{const T=TX.filter(t=>ym(t.date)===m&&t.type==='debit'&&!isCardAcct(t.acct)&&(t.cat==='Credit Card Bill'||(t.link&&/credit ?card|cred/i.test(t.desc))));const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:m===ym(now)}}).filter(x=>x.s>ccLimit)}
 function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
 function invAlert(){
-  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);if(!P.length&&!CC.length&&!FE.length&&!RF.length)return;
+  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length)return;
   const done=P.filter(x=>x.st==='done'),cur=P.find(x=>x.st==='current');
   let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div>';
+  if(ST.length)h+='<h2>Statements to upload</h2>'+ST.map(x=>'<div class="mline warn"><span>'+esc(x.a)+'</span><b class="num">'+esc(dShort(x.d))+'</b><small>data ends here. Download the latest statement and add it.</small></div>').join('');
   if(FE.length)h+='<h2>New bank charges</h2>'+FE.slice(0,5).map(t=>'<div class="mline bad"><span>'+esc(t.merchant)+'</span><b class="num">'+inr2(t.amount)+'</b><small>'+esc(dShort(t.date))+' · '+esc(t.acct)+'. Ask the bank to reverse it.</small></div>').join('');
   if(RF.length)h+='<h2>Refund not received</h2>'+RF.map(r=>'<div class="mline warn"><span>'+esc(r.t.merchant)+'</span><b class="num">'+inr(r.t.amount)+'</b><small>waiting '+r.days+' days since '+esc(dShort(r.t.date))+'</small></div>').join('');
   if(CC.length){h+='<h2>Credit card bill above '+inr(ccLimit)+'</h2>'+CC.map(x=>'<div class="mline bad"><span>'+esc(ymLabel(x.m))+(x.cur?' so far':'')+'</span><b class="num">'+inr(x.s)+'</b><small>'+inr(x.s-ccLimit)+' over your ₹'+ccLimit.toLocaleString('en-IN')+' limit · '+x.T.length+' payment'+(x.T.length>1?'s':'')+'</small></div>').join('')}
@@ -1534,7 +1652,7 @@ function invAlert(){
   if(P.length)h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p>';
   h+='<div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
   const d=document.createElement('div');d.className='modal';d.innerHTML=h;document.body.appendChild(d);
-  const close=()=>{d.remove();if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
+  const close=()=>{d.remove();if(ST.length)save('mm.staleSeen',ymd(new Date()));if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){if(CC.length)go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});else if(ST.length)go('overview');return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
 }
 function investCard(){
   if(!(invGoal>0))return '';
@@ -1665,7 +1783,7 @@ function coverageCard(){
     (c.stale>35?'<p class="sub" style="margin:4px 0">🕒 Ends '+c.stale+' days ago. Add the newer statement.</p>':'')+'</div>').join('')+'</div>';
 }
 /* backup & restore */
-function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
+function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,cas:CAS,split:SPLIT,saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
 async function backup(){
   if(!TX.length){toast('Nothing to back up yet.');return}
   const name='money-map-backup-'+ymd(new Date())+'.json';
@@ -1682,7 +1800,7 @@ function restoreBackup(file){
     const b=JSON.parse(r.result);if(b.app!=='moneymap'||!b.data||!Array.isArray(b.data.tx))throw 0;
     userRules=Object.assign({},b.rules||{},userRules);aiRules=Object.assign({},b.ai||{},aiRules);budgets=Object.assign({},b.budgets||{},budgets);
     save('mm.rules.v1',userRules);save('mm.ai.v1',aiRules);save('mm.budget.v1',budgets);
-    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
+    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.cas){const ks=new Set(CAS.map(x=>x.asOf+x.src));CAS=CAS.concat(e.cas.filter(x=>!ks.has(x.asOf+x.src))).sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS)}if(e.split){SPLIT=Object.assign({},e.split,SPLIT);save('mm.split.v1',SPLIT)}if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
     const before=TX.length;const cur=load(STORE);
     const merged={v:1,files:[...new Set([...(cur&&cur.files||files),...(b.data.files||[])])],tx:[...(cur&&cur.tx||[]),...b.data.tx]};
     localStorage.setItem(STORE,JSON.stringify(merged));
@@ -1740,7 +1858,7 @@ function openTx(id){
   $('#shbody').innerHTML=h;$('#shbody').scrollTop=0;
   $('#sheet').classList.add('on');$('#scrim').classList.add('on');
   $('#shcat').onchange=e=>{setCat(t.id,e.target.value);openTx(t.id)};
-  if(t.type==='debit'){const b=document.createElement('div');b.className='more';b.innerHTML='<button class="ibtn '+(REFW[t.id]?'ghost':'soft')+'" id="refb">'+(REFW[t.id]?'✕ Stop watching for a refund':'↩️ Expecting a refund')+'</button>';$('#shbody').appendChild(b);$('#refb').onclick=()=>{if(REFW[t.id])delete REFW[t.id];else REFW[t.id]=ymd(new Date());save('mm.refund.v1',REFW);openTx(t.id);render();toast(REFW[t.id]?'Watching for the refund. You\'ll be alerted if it doesn\'t arrive.':'Stopped watching.')}}
+  if(t.type==='debit'){const b=document.createElement('div');b.className='more';b.innerHTML='<button class="ibtn '+(REFW[t.id]?'ghost':'soft')+'" id="refb">'+(REFW[t.id]?'✕ Stop watching for a refund':'↩️ Expecting a refund')+'</button>';$('#shbody').appendChild(b);b.innerHTML+='<button class="ibtn soft" id="splb">👥 '+(SPLIT[t.id]?'Split with '+esc(SPLIT[t.id].who)+' ('+inr(SPLIT[t.id].amt)+')':'Split')+'</button>';$('#splb').onclick=()=>openSplit(t.id);$('#refb').onclick=()=>{if(REFW[t.id])delete REFW[t.id];else REFW[t.id]=ymd(new Date());save('mm.refund.v1',REFW);openTx(t.id);render();toast(REFW[t.id]?'Watching for the refund. You\'ll be alerted if it doesn\'t arrive.':'Stopped watching.')}}
   if($('#shAll'))$('#shAll').onclick=()=>{closeSheet();go('transactions',{mkey:t.mkey,mname:t.merchant,cat:'all',type:'all',limit:80})};
   $('#shbody').querySelectorAll('.txr').forEach(b=>b.onclick=()=>openTx(b.dataset.id));
 }
