@@ -206,6 +206,8 @@ button{font:inherit;color:inherit}
 .ivsum{padding:10px 12px;border-radius:14px;font-size:13.5px;margin-bottom:6px}.ivsum.ok{background:color-mix(in srgb,#10b981 13%,transparent)}.ivsum.bad{background:color-mix(in srgb,#ef4444 13%,transparent);color:#b91c1c}.ivsum.warn{background:color-mix(in srgb,#f59e0b 15%,transparent);color:#92400e}
 .ivrow{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}.ivrow:last-child{border:0}.ivrow small{display:block;color:var(--mut);font-size:11.5px;font-weight:600}
 .goalin{width:110px;font:700 14px "Plus Jakarta Sans",system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:right}
+.monh{position:sticky;top:60px;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 4px;padding:10px 14px;border-radius:14px;background:var(--ink);color:var(--surface);font-size:13px}.monh b{font-size:14.5px}.monh .neg{color:#fca5a5}.monh .pos{color:#86efac}
+#monthchips{margin-bottom:8px}
 .hc{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.hc:last-child{border:0}
 .hc .ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;font-size:17px}
 .hc .ic.ok{background:color-mix(in srgb,#10b981 15%,transparent)}.hc .ic.warn{background:color-mix(in srgb,#f59e0b 18%,transparent)}.hc .ic.bad{background:color-mix(in srgb,#ef4444 16%,transparent)}
@@ -305,6 +307,7 @@ button{font:inherit;color:inherit}
     <section class="view" id="v-transactions" hidden>
       <div class="filters">
         <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="inp" type="search" id="q" placeholder="Search name, UPI ID, reference, amount…"></div>
+        <div class="chips" id="monthchips"></div>
         <div class="chips">
           <button class="chip" data-type="all">All</button>
           <button class="chip" data-type="debit">Money out</button>
@@ -1036,6 +1039,10 @@ function renderTx(){
   if(view.mkey)act.push(['mkey',view.mname||'Merchant']);if(view.cat!=='all')act.push(['cat',view.cat]);
   $('#active').innerHTML=act.map(([k,l])=>'<button class="pill" data-clear="'+k+'">'+esc(l)+' <b>✕</b></button>').join('');
   $('#active').querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{if(b.dataset.clear==='mkey'){view.mkey=null;view.mname=''}else view.cat='all';view.limit=80;renderTx()});
+  {const ms=allMonths().slice().reverse();const cnt={};for(const t of SC())cnt[ym(t.date)]=(cnt[ym(t.date)]||0)+1;
+   $('#monthchips').innerHTML='<button class="chip'+(view.month==='all'?' on':'')+'" data-mon="all">📅 All months · '+SC().length+'</button>'+ms.map(m=>'<button class="chip'+(view.month===m?' on':'')+'" data-mon="'+m+'">'+esc(ymLabel(m))+' · '+cnt[m]+'</button>').join('');
+   $('#monthchips').querySelectorAll('[data-mon]').forEach(b=>b.onclick=()=>{view.month=b.dataset.mon;view.limit=80;render()});
+   const on=$('#monthchips .chip.on');if(on)on.scrollIntoView({block:'nearest',inline:'nearest'})}
   const L=txFiltered();
   const o=L.filter(t=>t.type==='debit').reduce((a,t)=>a+t.amount,0),i=L.filter(t=>t.type==='credit').reduce((a,t)=>a+t.amount,0);
   $('#sumline').innerHTML='<span>'+L.length+' transactions</span>'+(o?'<span class="neg">Out '+inr(o)+'</span>':'')+(i?'<span class="pos">In '+inr(i)+'</span>':'');
@@ -1043,7 +1050,9 @@ function renderTx(){
   if(view.sort==='new'||view.sort==='old'){
     let cur=null,buf=[];const flush=()=>{if(!buf.length)return;const so=buf.filter(t=>t.type==='debit').reduce((a,t)=>a+t.amount,0),si=buf.filter(t=>t.type==='credit').reduce((a,t)=>a+t.amount,0);
       h+='<div class="day"><div class="dayh"><span>'+esc(fullDate(buf[0].date).replace(/,? \d{4}$/,''))+'</span><span class="num">'+(so?'<span class="neg">−'+inr(so)+'</span>':'')+(so&&si?' · ':'')+(si?'<span class="pos">+'+inr(si)+'</span>':'')+'</span></div><div class="txgroup">'+buf.map(txRow).join('')+'</div></div>';buf=[]};
-    for(const t of show){const k=+t.date;if(k!==cur){flush();cur=k}buf.push(t)}flush();
+    const mt={};for(const t of L){const k=ym(t.date);(mt[k]=mt[k]||{o:0,i:0,n:0});mt[k].n++;if(t.type==='debit')mt[k].o+=t.amount;else mt[k].i+=t.amount}
+    let curM=null;const multi=Object.keys(mt).length>1;
+    for(const t of show){const k=+t.date;if(k!==cur){flush();cur=k;const mk=ym(t.date);if(multi&&mk!==curM){curM=mk;const x=mt[mk];h+='<div class="monh"><b>'+esc(ymLabel(mk))+'</b><span class="num">'+x.n+' · '+(x.o?'<span class="neg">−'+inr(x.o)+'</span>':'')+(x.o&&x.i?' ':'')+(x.i?'<span class="pos">+'+inr(x.i)+'</span>':'')+'</span></div>'}}buf.push(t)}flush();
   }else h='<div class="txgroup" style="margin-top:8px">'+show.map(txRow).join('')+'</div>';
   $('#txlist').innerHTML=L.length?h:'<p class="empty">No transactions match these filters.</p>';
   $('#more').hidden=L.length<=view.limit;$('#more').textContent='Show more ('+(L.length-view.limit)+' left)';
