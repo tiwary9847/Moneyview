@@ -308,6 +308,7 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
         <b>Tap to upload or drop files here</b>
         <span>PDF, Excel or CSV · Axis, HDFC, SBI, ICICI, Kotak &amp; more · add several months at once</span>
       </label>
+      <button class="btn small" id="gmailBtn" type="button" style="margin-top:10px;width:100%">📥 Get statements from Gmail</button>
       <div id="pwbox" class="pwbox" hidden>
         <p id="pwmsg">This PDF is password-protected</p>
         <div class="row"><input id="pw" class="inp" style="flex:1" type="password" placeholder="PDF password" autocomplete="off"><button id="unlock" class="ibtn">Unlock</button></div>
@@ -787,13 +788,13 @@ async function handleFiles(list,pw){
       if(tx.length){files.push(f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+tx.length+' transactions'+(n<tx.length?' ('+(tx.length-n)+' duplicates skipped)':'')+'</span>')}
       else msgs.push('<span class="err">✗ '+esc(f.name)+": couldn't find transactions in this layout.</span>");
     }catch(e){
-      if(e&&e.name==='PasswordException'){stillLocked.push(f);if(e.code===2)msgs.push('<span class="err">✗ Wrong password for '+esc(f.name)+'</span>')}
+      if(e&&e.name==='PasswordException'){stillLocked.push(f);if(e.code===2&&pw)msgs.push('<span class="err">✗ Wrong password for '+esc(f.name)+'</span>')}
       else msgs.push('<span class="err">✗ '+esc(f.name)+': '+esc(e.message||e)+'</span>');
     }
   }
   locked=stillLocked;
   $('#pwbox').hidden=!locked.length;
-  if(locked.length){$('#pwmsg').textContent='🔐 '+locked.map(f=>f.name).join(', ')+' '+(locked.length>1?'are':'is')+' password-protected';$('#pw').value='';$('#pw').focus()}
+  if(locked.length){$('#pwmsg').innerHTML='🔐 '+esc(locked.map(f=>f.name).join(', '))+' '+(locked.length>1?'are':'is')+' password-protected'+locked.filter(f=>PWHINT[f.name]).slice(0,4).map(f=>'<br><small>💡 '+esc(f.name.split(' · ')[0].slice(0,50))+': '+esc(PWHINT[f.name])+'</small>').join('')+(locked.length>1?'<br><small>Enter one password at a time. Files it unlocks are read, the rest stay here.</small>':'');$('#pw').value='';$('#pw').focus()}
   st.innerHTML=msgs.join('<br>');
   showUnreadable();
   render();
@@ -1140,6 +1141,7 @@ function renderInsights(){
      '<div class="setrow"><div>Monthly report<small>One-page summary to save as PDF or share on WhatsApp.</small></div><button class="ibtn ghost" id="repb">Open</button></div>'+
      '<div class="setrow"><div>App lock<small>'+(load('mm.lock')?'On'+(load('mm.lock').cred?' · PIN + fingerprint':' · PIN'):'Off. Ask for a PIN when the app opens.')+'</small></div><button class="ibtn ghost" id="lockb">'+(load('mm.lock')?'Change':'Set up')+'</button></div>'+
      '<div class="setrow"><div>Theme</div><select class="sel" id="theme">'+[['auto','Same as phone'],['light','Light'],['dark','Dark']].map(([v,l])=>'<option value="'+v+'"'+((load('mm.theme')||'auto')===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+     '<div class="setrow"><div>Gmail import<small>'+(GCID?'Connected. Tap <b>Get statements from Gmail</b> on the upload screen each month.':'Fetch bank, card and CAS statements straight from Gmail (installed app).')+'</small></div><button class="ibtn ghost" id="gmSet">'+(GCID?'Settings':'Set up')+'</button></div>'+
      '<div class="setrow"><div>Monthly upload reminder<small>Adds a repeating reminder on the 2nd of every month to your phone calendar.</small></div><button class="ibtn ghost" id="remind">Add</button></div>'+
      '<div class="setrow"><div>Saved PDF passwords<small>'+(PWS.length?PWS.length+' saved on this device. Locked statements open automatically.':'None yet. Passwords you enter are remembered.')+'</small></div><button class="ibtn ghost" id="pwForget"'+(PWS.length?'':' disabled')+'>Forget</button></div>'+
      '<div class="setrow"><div>Salary months<small>On: each month runs from salary day (last day of the month) to the day before the next salary. Salary on 31 Oct starts <b>November</b>. Off: 1st to 1st.</small></div><label class="sw"><input type="checkbox" id="cycle"'+(view.cycle?' checked':'')+'><span></span></label></div>'+
@@ -1155,7 +1157,7 @@ function renderInsights(){
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
   $('#keep').onchange=e=>{view.keep=e.target.checked;save('mm.keep',view.keep);persist();toast(view.keep?'Your data will stay on this device.':'Data removed from this device. It stays only until you close the page.')};
   $('#v-insights').querySelectorAll('[data-acctgo]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acctgo;go('overview')});
-  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{for(const k in SPLIT)if(SPLIT[k].who===b.dataset.settle)SPLIT[k].settled=true;save('mm.split.v1',SPLIT);render();toast('Marked settled.')});$('#v-insights').querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>openSplit(b.dataset.split));if($('#remind'))$('#remind').onclick=saveReminder;$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
+  $('#copy').onclick=copyCSV;$('#bak').onclick=backup;wireAsk($('#v-insights'));if($('#yearSel'))$('#yearSel').onchange=e=>{view.year=+e.target.value;render()};$('#v-insights').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{for(const k in SPLIT)if(SPLIT[k].who===b.dataset.settle)SPLIT[k].settled=true;save('mm.split.v1',SPLIT);render();toast('Marked settled.')});$('#v-insights').querySelectorAll('[data-split]').forEach(b=>b.onclick=()=>openSplit(b.dataset.split));if($('#remind'))$('#remind').onclick=saveReminder;if($('#gmSet'))$('#gmSet').onclick=openGmailSetup;$('#v-insights').querySelectorAll('[data-unref]').forEach(b=>b.onclick=()=>{delete REFW[b.dataset.unref];save('mm.refund.v1',REFW);render()});
   $('#v-insights').querySelectorAll('[data-owner]').forEach(sel=>{sel.onclick=e=>e.stopPropagation();sel.onchange=e=>{OWNER[sel.dataset.owner]=sel.value;save('mm.owner.v1',OWNER);render()}});
   $('#theme').onchange=e=>{save('mm.theme',e.target.value);applyTheme()};$('#lockb').onclick=openLock;$('#repb').onclick=openReport;$('#pwForget').onclick=()=>{PWS=[];save('mm.pw',PWS);render();toast('Saved passwords removed.')};
   if($('#tagPeople'))$('#tagPeople').onclick=()=>{view.revPeople=true;openReview()};if($('#addCash'))$('#addCash').onclick=openCash;$('#v-insights').querySelectorAll('[data-delcash]').forEach(b=>b.onclick=()=>{CASH=CASH.filter(x=>x.id!==b.dataset.delcash);save('mm.cash.v1',CASH);render()});
@@ -1365,11 +1367,12 @@ function forecastCard(){
    '<div class="ivsum '+(over?'bad':'ok')+'">'+(over?'⚠️ On track to spend <b>'+inr(F.fc-F.prevAvg)+' more</b> than a usual month. Slow down on extras.':'✅ On track: around or below your usual month.')+'</div><p class="sub" style="margin:4px 2px 0">Includes '+inr(F.dueS)+' of regular payments still due and about '+inr(F.daily)+'/day of everyday spending.</p></div>';
 }
 function renderPlan(){
-  let h=forecastCard()+upcomingCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+returnsCard();
+  let h=forecastCard()+upcomingCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+taxYearCard()+returnsCard();
   $('#v-plan').innerHTML=h;wire($('#v-plan'));
   $('#editTax').onclick=openTax;$('#addGoal').onclick=()=>openGoal(null);$('#v-plan').querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>openGoal(b.dataset.goal));
   $('#v-plan').querySelectorAll('[data-loan]').forEach(b=>b.onclick=()=>openLoan(b.dataset.loan));
   $('#editHome').onclick=openHome;$('#editNW').onclick=openNW;
+  if($('#fySel'))$('#fySel').onchange=e=>{view.fy=+e.target.value;render()};if($('#editTY'))$('#editTY').onclick=openTaxYear;if($('#shareTY'))$('#shareTY').onclick=shareTaxYear;
   $('#v-plan').querySelectorAll('[data-prepay]').forEach(b=>b.onclick=()=>openPrepay(b.dataset.prepay));
   $('#v-plan').querySelectorAll('.casIn').forEach(i=>i.onchange=e=>{handleFiles(e.target.files);e.target.value=''});
 }
@@ -1483,6 +1486,106 @@ async function saveReminder(){const name='money-map-monthly-reminder.ics';const 
   const blob=new Blob([data],{type:'text/calendar'});
   try{const f=new File([blob],name,{type:'text/calendar'});if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:'Monthly reminder'});return}}catch(e){if(e&&e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Open the downloaded file to add the reminder to your calendar.')}
+
+
+/* ---------- Gmail import (installed app) ---------- */
+let GCID=load('mm.gcid')||'';const PWHINT={};
+const inArtifact=()=>!!(window.claude&&window.claude.use)&&!/github\.io$/.test(location.hostname);
+function loadGIS(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>rej(new Error('Could not reach Google. Check your internet.'));document.head.appendChild(s)})}
+async function gmailToken(){await loadGIS();return new Promise((res,rej)=>{const c=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:'https://www.googleapis.com/auth/gmail.readonly',callback:r=>r&&r.access_token?res(r.access_token):rej(new Error((r&&r.error)||'Sign-in failed')),error_callback:e=>rej(new Error(e&&e.type==='popup_closed'?'Sign-in window was closed.':'Sign-in failed ('+((e&&e.type)||'error')+')'))});c.requestAccessToken({prompt:''})})}
+async function gget(path,tok){const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{headers:{Authorization:'Bearer '+tok}});if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw new Error('Gmail '+r.status+(m?': '+m:''))}return r.json()}
+const b64u=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+function gParts(p,out=[]){if(!p)return out;out.push(p);(p.parts||[]).forEach(x=>gParts(x,out));return out}
+function gHint(parts){let txt='';for(const p of parts){if(p.body&&p.body.data&&/text\/(plain|html)/.test(p.mimeType||'')){try{txt+=' '+new TextDecoder().decode(b64u(p.body.data))}catch(e){}}}
+  txt=txt.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ');const m=txt.match(/[^.•|]*password[^.•|]*(?:birth|dob|ddmm|pan|name|digit|character|letters|mobile|card)[^.•|]*/i);return m?m[0].trim().slice(0,220):''}
+const GQ='has:attachment {filename:pdf filename:xls filename:xlsx filename:csv} {statement "account statement" "consolidated account statement" CAS} -subject:duplicate -from:zerodha.net -from:airtel.com -from:groww.in -from:jio.com';
+async function gmailImport(){
+  if(inArtifact()){toast('Gmail import works in the installed phone app (tiwary9847.github.io/Moneyview).');return}
+  if(!GCID){openGmailSetup();return}
+  const st=$('#status');view.showUpload=true;render();setTimeout(()=>{const u=$('#uploadCard');if(u)u.scrollIntoView({behavior:'smooth'})},50);
+  try{
+    st.innerHTML='<span class="spin"></span>Signing in to Gmail…';const tok=await gmailToken();
+    const last=load('mm.gmailLast');const days=last?Math.min(400,Math.ceil((Date.now()-last)/864e5)+5):100;
+    const seen=new Set(load('mm.gmailSeen')||[]);let ids=[],pt='';
+    st.innerHTML='<span class="spin"></span>Looking for statements in the last '+days+' days…';
+    do{const r=await gget('messages?maxResults=50&q='+encodeURIComponent(GQ+' newer_than:'+days+'d')+(pt?'&pageToken='+pt:''),tok);ids=ids.concat((r.messages||[]).map(m=>m.id));pt=r.nextPageToken||''}while(pt&&ids.length<150);
+    ids=ids.filter(id=>!seen.has(id));
+    const files=[];let i=0;
+    for(const id of ids){i++;st.innerHTML='<span class="spin"></span>Downloading statements '+i+'/'+ids.length+'…';
+      const m=await gget('messages/'+id+'?format=full',tok);const parts=gParts(m.payload);const subj=((m.payload.headers||[]).find(h=>/^subject$/i.test(h.name))||{}).value||'';
+      const hint=gHint(parts);
+      for(const p of parts){if(!p.filename||!p.body||!p.body.attachmentId||!/\.(pdf|xlsx?|csv)$/i.test(p.filename))continue;
+        const a=await gget('messages/'+id+'/attachments/'+p.body.attachmentId,tok);
+        const nm=(subj.replace(/[\\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90)||'Statement')+' · '+p.filename;
+        files.push(new File([b64u(a.data)],nm,{type:/\.pdf$/i.test(p.filename)?'application/pdf':'application/octet-stream'}));if(hint)PWHINT[nm]=hint}
+      seen.add(id)}
+    save('mm.gmailSeen',[...seen].slice(-800));save('mm.gmailLast',Date.now());
+    if(!files.length){st.innerHTML='<span class="ok">✓ No new statements in Gmail since the last check.</span>';return}
+    await handleFiles(files);
+  }catch(e){st.innerHTML='<span class="err">✗ '+esc(e.message||String(e))+'</span>'+(/40[13]|invalid_client|idpiframe|origin/i.test(String(e.message))?'<br><button class="btn small" onclick="openGmailSetup()">Check Gmail setup</button>':'')}
+}
+function openGmailSetup(){
+  openSheet('<div class="dhead"><h2>📥 Connect Gmail</h2><div class="sub">One-time setup (about 5 minutes on a laptop). The app then reads only statement emails, directly from your phone. Nothing is sent to any server.</div></div>'+
+   '<ol class="steps" style="padding-left:20px;line-height:1.55;font-size:14px">'+
+   '<li>Open <b>console.cloud.google.com</b> and create a project called <b>Money Map</b>.</li>'+
+   '<li>APIs &amp; Services → Library → search <b>Gmail API</b> → <b>Enable</b>.</li>'+
+   '<li>OAuth consent screen (Google Auth Platform) → <b>External</b>, app name Money Map, your email. Under <b>Audience → Test users</b> add <b>tiwary9847@gmail.com</b>. Under <b>Data access</b> add the scope <code>gmail.readonly</code>.</li>'+
+   '<li>Clients (Credentials) → Create client → <b>Web application</b>. Under <b>Authorized JavaScript origins</b> add <code>https://tiwary9847.github.io</code>.</li>'+
+   '<li>Copy the <b>Client ID</b> (ends with .apps.googleusercontent.com) and paste it below.</li></ol>'+
+   '<p class="sub">Google will show "app isn\'t verified". That\'s expected for your own app: tap <b>Continue</b>.</p>'+
+   '<div class="lab">Client ID</div><input class="inp fld" id="gcid" value="'+esc(GCID)+'" placeholder="1234…apps.googleusercontent.com">'+
+   '<div class="more" style="margin-top:16px">'+(GCID?'<button class="ibtn ghost" id="gcidDel">Disconnect</button>':'')+'<button class="ibtn" id="gcidSave">Save &amp; fetch</button></div>');
+  $('#gcidSave').onclick=()=>{const v=$('#gcid').value.trim();if(!/\.apps\.googleusercontent\.com$/.test(v)){toast('That doesn\'t look like a Client ID.');return}GCID=v;save('mm.gcid',v);closeSheet();gmailImport()};
+  if($('#gcidDel'))$('#gcidDel').onclick=()=>{GCID='';save('mm.gcid','');save('mm.gmailSeen',[]);save('mm.gmailLast',null);closeSheet();render();toast('Gmail disconnected.')};
+}
+
+/* ---------- year-end tax summary ---------- */
+function slabTax(x,S){let t=0,prev=0;for(const[lim,r]of S){if(x>prev)t+=(Math.min(x,lim)-prev)*r;prev=lim}return t}
+const NEWS=[[400000,0],[800000,.05],[1200000,.10],[1600000,.15],[2000000,.20],[2400000,.25],[Infinity,.30]];
+const OLDS=[[250000,0],[500000,.05],[1000000,.20],[Infinity,.30]];
+function taxYear(fy){
+  const T=TX.filter(t=>fyOf(t.date)===fy);const S=(f)=>T.filter(f).reduce((a,t)=>a+t.amount,0);
+  const sal=S(t=>t.type==='credit'&&t.cat==='Salary');
+  const rent=S(t=>t.type==='debit'&&t.cat==='Rent & Housing'&&/rent|landlord|nobroker|house|room|flat/i.test(t.desc+' '+t.merchant))||S(t=>t.type==='debit'&&t.cat==='Rent & Housing');
+  const intr=S(t=>t.type==='credit'&&/\bint(erest)?\b|int\.?\s?pd|int\.?\s?coll|sb int|credit interest/i.test(t.desc)&&!/refund|reversal/i.test(t.desc));
+  const div=S(t=>t.type==='credit'&&/dividend|\bdiv\b|ach.*(div|dividend)|\bdivd?\b/i.test(t.desc));
+  const a=fy===fyOf(new Date())?taxAuto():{c80:S(t=>t.type==='debit'&&/\bppf\b|elss|tax ?saver|\blic\b|sukanya|\bnps\b|life insurance/i.test(t.desc)),d80:S(t=>t.type==='debit'&&/health|star health|care health|niva|bupa|mediclaim/i.test(t.desc))};
+  const X=(TAX.y&&TAX.y[fy])||{};
+  const c80=a.c80+(+TAX.epf||0)+(+TAX.elss||0)+(+TAX.ppf||0)+(+TAX.other||0)+(+TAX.home||0);const d80=a.d80+(+TAX.d80||0);
+  let est=null;const gross=+X.gross||0;
+  if(gross>0){const oth=intr+div;const cg=(+X.stcg||0)*0.2+Math.max(0,(+X.ltcg||0)-125000)*0.125;
+    const nTI=Math.max(0,gross-75000+oth);let nt=slabTax(nTI,NEWS);if(nTI<=1200000)nt=0;else nt=Math.min(nt,nTI-1200000);
+    const oTI=Math.max(0,gross-50000-(+X.hra||0)-Math.min(150000,c80)-Math.min(25000,d80)-Math.min(10000,intr)-Math.min(200000,+X.hli||0)-Math.min(50000,+X.nps||0)+oth);let ot=slabTax(oTI,OLDS);if(oTI<=500000)ot=0;
+    est={nTI,oTI,nt:(nt+cg)*1.04,ot:(ot+cg)*1.04}}
+  return{fy,sal,rent,intr,div,c80,d80,X,est,cas:latestCAS()}
+}
+function taxYearCard(){
+  const fys=[...new Set(TX.map(t=>fyOf(t.date)))].sort();if(!fys.length)return '';const fy=view.fy&&fys.includes(view.fy)?view.fy:fys[fys.length-1];const Y=taxYear(fy);
+  const lbl='FY '+fy+'-'+String(fy+1).slice(2);const row=(k,v,s)=>'<div class="ivrow"><span>'+k+(s?'<small>'+s+'</small>':'')+'</span><b class="num">'+v+'</b></div>';
+  const g=Y.cas&&Y.cas.cost!=null?Y.cas.total-Y.cas.cost:null;
+  return '<div class="card" id="taxYearCard"><div class="chead"><h3>📑 Tax summary · '+lbl+'</h3>'+(fys.length>1?'<select class="sel" id="fySel">'+fys.map(x=>'<option value="'+x+'"'+(x===fy?' selected':'')+'>FY '+x+'-'+String(x+1).slice(2)+'</option>').join('')+'</select>':'<button class="link" id="editTY">Edit</button>')+'</div>'+
+   '<div class="sub" style="margin-bottom:6px">From statements loaded for this year (Apr–Mar). Ready to hand to your CA in July.</div>'+
+   row('💼 Salary received',inr(Y.sal),'net, after TDS. Match with Form 16')+
+   row('🏠 Rent paid',inr(Y.rent),Y.rent>100000?'over ₹1L: landlord PAN needed for HRA':Y.rent?'for HRA claim (old regime)':'none found. Paying rent by UPI to a person? Open it and set category Rent &amp; Housing')+
+   row('🏦 Savings interest',inr(Y.intr),'80TTA: up to ₹10,000 tax-free (old regime)')+
+   (Y.div?row('💰 Dividends',inr(Y.div),'taxable at your slab'):'')+
+   row('🧾 80C',inr(Math.min(150000,Y.c80)),'of ₹1.5L')+row('🩺 80D',inr(Y.d80),'health insurance')+
+   ((+Y.X.stcg||+Y.X.ltcg)?row('📈 Capital gains booked','STCG '+inr(+Y.X.stcg||0)+' · LTCG '+inr(+Y.X.ltcg||0),'LTCG up to ₹1.25L is tax-free'):'')+
+   (g!=null&&g>0?'<div class="ivsum ok">Your funds show '+inr(g)+' unbooked profit. Selling and rebuying up to <b>₹1.25L of long-term gains</b> before 31 Mar each year is tax-free ("tax harvesting"). Equity held over 1 year only.</div>':'')+
+   (Y.est?'<div class="ivrow"><span>New regime tax<small>taxable '+inr(Y.est.nTI)+'</small></span><b class="num">'+inr(Y.est.nt)+'</b></div><div class="ivrow"><span>Old regime tax<small>taxable '+inr(Y.est.oTI)+'</small></span><b class="num">'+inr(Y.est.ot)+'</b></div><div class="ivsum '+(Math.abs(Y.est.nt-Y.est.ot)<1?'ok':'ok')+'">'+(Y.est.nt<=Y.est.ot?'✅ <b>New regime</b> is cheaper by '+inr(Y.est.ot-Y.est.nt):'✅ <b>Old regime</b> is cheaper by '+inr(Y.est.nt-Y.est.ot))+'. Rough estimate, not tax advice: check with Form 16 or a CA.</div>':'<div class="ivsum warn">Add your yearly <b>gross salary</b> (from payslip or Form 16) with Edit to compare old vs new regime.</div>')+
+   '<div class="more" style="margin-top:8px">'+(fys.length>1?'<button class="ibtn ghost" id="editTY">Edit</button>':'')+'<button class="ibtn soft" id="shareTY">📤 Share for CA</button></div></div>';
+}
+function openTaxYear(){const fys=[...new Set(TX.map(t=>fyOf(t.date)))].sort();const fy=view.fy&&fys.includes(view.fy)?view.fy:fys[fys.length-1];const X=(TAX.y&&TAX.y[fy])||{};
+  const F=[['gross','Gross salary for the year (Form 16 / CTC minus employer PF)'],['hra','HRA exemption (from Form 16, old regime)'],['hli','Home loan interest (24b)'],['nps','Own NPS, 80CCD(1B)'],['stcg','Short-term capital gains booked'],['ltcg','Long-term capital gains booked']];
+  openSheet('<div class="dhead"><h2>Tax year FY '+fy+'-'+String(fy+1).slice(2)+'</h2><div class="sub">Capital gains: Groww/Zerodha → Reports → Tax P&amp;L.</div></div>'+F.map(f=>'<div class="binp"><span>'+f[1]+'</span><input type="number" inputmode="numeric" data-ty="'+f[0]+'" value="'+(X[f[0]]||'')+'" placeholder="₹"></div>').join('')+'<div class="more" style="margin-top:16px"><button class="ibtn ghost" id="ty80">80C / 80D details</button><button class="ibtn" id="tySave">Save</button></div>');
+  $('#ty80').onclick=openTax;
+  $('#tySave').onclick=()=>{const o={};$('#shbody').querySelectorAll('[data-ty]').forEach(i=>{if(i.value)o[i.dataset.ty]=parseFloat(i.value)||0});TAX.y=TAX.y||{};TAX.y[fy]=o;save('mm.tax.v1',TAX);closeSheet();render();toast('Saved.')}}
+function taxYearText(){const fys=[...new Set(TX.map(t=>fyOf(t.date)))].sort();const fy=view.fy&&fys.includes(view.fy)?view.fy:fys[fys.length-1];const Y=taxYear(fy);const r=x=>'Rs '+Math.round(x).toLocaleString('en-IN');
+  return ['Tax summary FY '+fy+'-'+String(fy+1).slice(2)+' (from bank statements)','Salary received (net): '+r(Y.sal),'Rent paid: '+r(Y.rent),'Savings interest: '+r(Y.intr),'Dividends: '+r(Y.div),'80C: '+r(Math.min(150000,Y.c80)),'80D: '+r(Y.d80),
+   (+Y.X.gross?'Gross salary: '+r(+Y.X.gross):''),(+Y.X.hra?'HRA exemption: '+r(+Y.X.hra):''),(+Y.X.hli?'Home loan interest: '+r(+Y.X.hli):''),(+Y.X.nps?'NPS 80CCD(1B): '+r(+Y.X.nps):''),((+Y.X.stcg||+Y.X.ltcg)?'Capital gains: STCG '+r(+Y.X.stcg||0)+', LTCG '+r(+Y.X.ltcg||0):''),
+   (Y.cas?'Mutual funds/shares value ('+Y.cas.src+' CAS '+Y.cas.asOf+'): '+r(Y.cas.total):''),(Y.est?'Estimated tax: new regime '+r(Y.est.nt)+', old regime '+r(Y.est.ot):'')].filter(Boolean).join('\n')}
+async function shareTaxYear(){const t=taxYearText();try{if(navigator.share){await navigator.share({title:'Tax summary',text:t});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into WhatsApp or email.')}catch(e){openSheet('<pre style="white-space:pre-wrap;font-size:13px">'+esc(t)+'</pre>')}}
 
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
@@ -1953,6 +2056,7 @@ $('#unlock').onclick=()=>{const pw=$('#pw').value;if(!pw)return;handleFiles(lock
 $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()});
 $('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
 $('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
+$('#gmailBtn').onclick=gmailImport;
 $('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
 $('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
 document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));
