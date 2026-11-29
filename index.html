@@ -1122,7 +1122,7 @@ function renderInsights(){
   // weekday
   const wk=Array(7).fill(0);for(const t of S.spendTx)wk[t.date.getDay()]+=t.amount;const wmx=Math.max(...wk,1);const order=[1,2,3,4,5,6,0];
   const big=S.spendTx.slice().sort((a,b)=>b.amount-a.amount).slice(0,5);
-  let h=askCard()+'<div class="g2"><div class="card"><div class="chead"><h3>Highlights</h3><span class="sub">'+esc(periodLabel())+'</span></div><div class="ins">'+(L.join('')||'<p class="empty">Not enough data yet.</p>')+'</div></div><div class="stack">';
+  let h=askCard()+weeklyCard()+'<div class="g2"><div class="card"><div class="chead"><h3>Highlights</h3><span class="sub">'+esc(periodLabel())+'</span></div><div class="ins">'+(L.join('')||'<p class="empty">Not enough data yet.</p>')+'</div></div><div class="stack">';
   h+='<div class="card"><div class="chead"><h3>How you pay</h3></div>'+meth.map((g,i)=>'<div class="mrow" style="grid-template-columns:120px 1fr"><span>'+esc(g.k)+'</span><div class="br"><i style="width:'+(g.s/meth[0].s*70).toFixed(1)+'%;background:'+MCOL[i%MCOL.length]+'"></i><small class="num">'+inr(g.s)+' · '+g.n+' · '+(mt?Math.round(g.s/mt*100):0)+'%</small></div></div>').join('')+'</div>';
   h+='<div class="card"><div class="chead"><h3>Spending by weekday</h3></div><div class="wk">'+order.map(d=>'<div><b class="num">'+(wk[d]?inr(wk[d]).replace('₹',''):'')+'</b><i style="height:'+Math.max(3,wk[d]/wmx*100).toFixed(1)+'%"></i>'+WD[d]+'</div>').join('')+'</div></div></div></div>';
   h+='<div class="g2"><div class="card"><div class="chead"><h3>Biggest expenses</h3></div>'+(big.map(txRow).join('')||'<p class="empty">None.</p>')+'</div>';
@@ -1373,7 +1373,8 @@ function forecastCard(){
    '<div class="ivsum '+(over?'bad':'ok')+'">'+(over?'⚠️ On track to spend <b>'+inr(F.fc-F.prevAvg)+' more</b> than a usual month. Slow down on extras.':'✅ On track: around or below your usual month.')+'</div><p class="sub" style="margin:4px 2px 0">Includes '+inr(F.dueS)+' of regular payments still due and about '+inr(F.daily)+'/day of everyday spending.</p></div>';
 }
 function renderPlan(){
-  let h=forecastCard()+upcomingCard()+billsCalCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+taxYearCard()+'<div class="g2">'+depositCard()+returnsCard()+'</div>';
+  snapNW();
+  let h=forecastCard()+upcomingCard()+billsCalCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+nwTrendCard()+insuranceCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+taxYearCard()+'<div class="g2">'+depositCard()+returnsCard()+'</div>';
   $('#v-plan').innerHTML=h;wire($('#v-plan'));
   $('#editTax').onclick=openTax;$('#addGoal').onclick=()=>openGoal(null);$('#v-plan').querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>openGoal(b.dataset.goal));
   $('#v-plan').querySelectorAll('[data-loan]').forEach(b=>b.onclick=()=>openLoan(b.dataset.loan));
@@ -1815,6 +1816,95 @@ function yoyCard(){const ms=allMonths();if(!ms.length)return '';const m=view.mon
    (diffs.length?'<div class="sub" style="margin:10px 2px 4px"><b>Biggest changes by category</b></div>'+diffs.map(x=>'<div class="ivrow"><span>'+esc(C(x.k).e+' '+x.k)+'<small>'+inr(x.b)+' → '+inr(x.a)+'</small></span><b class="num '+(x.d>0?'neg':'pos')+'">'+(x.d>0?'+':'−')+inr(Math.abs(x.d))+'</b></div>').join(''):'')+fy+'</div>';
 }
 
+/* ---------- insurance check ---------- */
+let INS=load('mm.ins.v1')||{};
+function annualSalary(){const S=TX.filter(t=>t.type==='credit'&&t.cat==='Salary'&&t.amount>=20000);if(!S.length)return 0;const by={};S.forEach(t=>{const m=pm(t);by[m]=(by[m]||0)+t.amount});const v=Object.values(by).sort((a,b)=>a-b);return v[Math.floor(v.length/2)]*12}
+function premiumsFound(){const lim=new Date(Date.now()-400*864e5);const T=TX.filter(t=>t.type==='debit'&&t.cat==='Insurance'&&!t.virtual&&t.date>=lim);const g={};
+  for(const t of T)(g[t.mkey]=g[t.mkey]||{name:t.merchant,L:[]}).L.push(t);
+  return Object.values(g).map(x=>{x.L.sort((a,b)=>a.date-b.date);const last=x.L[x.L.length-1];const mo=new Set(x.L.map(t=>ym(t.date))).size;const monthly=mo>=2&&x.L.length>=2&&(+last.date-+x.L[0].date)<120*864e5*mo;
+    const next=new Date(last.date);if(monthly)next.setMonth(next.getMonth()+1);else next.setFullYear(next.getFullYear()+1);
+    const kind=/health|star|care|niva|bupa|ergo|mediclaim|aditya birla health/i.test(last.desc+' '+x.name)?'health':/term|life|lic|hdfc life|icici pru|max life|tata aia|sbi life|bajaj allianz life/i.test(last.desc+' '+x.name)?'life':/motor|car|bike|vehicle|acko|digit/i.test(last.desc+' '+x.name)?'motor':'other';
+    return{name:x.name,amt:last.amount,last:last.date,next,monthly,kind,n:x.L.length}}).sort((a,b)=>a.next-b.next)}
+function insState(){const sal=annualSalary();const lr=loanRemaining();const liquid=(bankBalance()||{s:0}).s+depTotal();
+  const termNeed=Math.max(0,Math.round((sal*10+lr-liquid)/500000)*500000);const term=(+INS.term||0)+(+INS.termEmp||0);
+  const healthNeed=1000000;const health=(+INS.health||0);const emp=+INS.healthEmp||0;
+  const P=premiumsFound();const due=P.filter(p=>{const d=Math.round((+p.next-Date.now())/864e5);return d<=30&&d>=-15});
+  const issues=[];
+  if(!INS.set)issues.push({lv:'warn',t:'Add your insurance details',s:'Enter your term and health cover to check if it\'s enough.'});
+  else{if(term<termNeed)issues.push({lv:term?'warn':'bad',t:term?'Term cover may be low':'No term life insurance',s:'You have '+inrC(term)+'. Suggested about '+inrC(termNeed)+' (10× yearly salary + loans − savings). Compare pure term plans on insurer websites and avoid ULIP/endowment for protection.'});
+    if(health<healthNeed)issues.push({lv:health?'warn':'bad',t:health?'Personal health cover is low':'No personal health insurance',s:'You have '+inrC(health)+' of your own'+(emp?' plus '+inrC(emp)+' from your employer, which stops if you change or lose your job':'')+'. Aim for at least ₹10L family floater in Noida/NCR.'});
+    if(!INS.parents)issues.push({lv:'warn',t:'Parents not covered',s:'Hospital bills for parents are a common reason savings get wiped out. Consider a separate senior-citizen policy.'})}
+  return{sal,termNeed,term,health,emp,P,due,issues}}
+function insuranceCard(){const X=insState();
+  const row=(k,v,s)=>'<div class="ivrow"><span>'+k+(s?'<small>'+s+'</small>':'')+'</span><b class="num">'+v+'</b></div>';
+  return '<div class="card" id="insCard"><div class="chead"><h3>🛡️ Insurance check</h3><button class="link" id="editIns">'+(INS.set?'Edit':'Add details')+'</button></div>'+
+   (INS.set?row('🧑‍💼 Term life cover',inrC(X.term),'suggested '+inrC(X.termNeed))+row('🏥 Health cover (own)',inrC(X.health),X.emp?'+ '+inrC(X.emp)+' employer':'')+row('👪 Parents covered',INS.parents?'Yes':'No'):'')+
+   (X.issues.length?X.issues.map(i=>'<div class="ivsum '+i.lv+'" style="margin-top:6px">'+(i.lv==='bad'?'⛔ ':'⚠️ ')+'<b>'+esc(i.t)+'</b><br><small>'+esc(i.s)+'</small></div>').join(''):'<div class="ivsum ok">✅ Your cover looks adequate for your salary and loans.</div>')+
+   (X.P.length?'<div class="sub" style="margin:10px 2px 4px"><b>Premiums found in statements</b></div>'+X.P.map(p=>{const d=Math.round((+p.next-Date.now())/864e5);return row(esc(p.name),inr(p.amt),(p.monthly?'monthly':'yearly')+' · next around '+esc(dLong(p.next))+(d<=30&&d>=0?' · <b>due in '+d+' days</b>':d<0?' · <b>check if paid</b>':''))}).join(''):'<p class="sub" style="margin:8px 2px 0">No insurance premiums found in your statements yet. If you pay them by card or from another account, they won\'t show here.</p>')+'</div>'}
+function openIns(){const F=[['term','Term life cover you bought (₹)'],['termEmp','Life cover from employer (₹)'],['health','Your own health insurance cover (₹)'],['healthEmp','Employer health cover (₹)']];
+  openSheet('<div class="dhead"><h2>Your insurance</h2><div class="sub">Sum assured / cover amounts, not premiums. Leave blank if none.</div></div>'+F.map(f=>'<div class="binp"><span>'+f[1]+'</span><input type="number" inputmode="numeric" data-ins="'+f[0]+'" value="'+(INS[f[0]]||'')+'" placeholder="₹"></div>').join('')+
+   '<div class="binp"><span>Parents have health insurance</span><input type="checkbox" id="insPar" '+(INS.parents?'checked':'')+' style="width:22px;height:22px"></div><div class="more" style="margin-top:16px"><button class="ibtn" id="insSave">Save</button></div>');
+  $('#insSave').onclick=()=>{INS={set:1,parents:$('#insPar').checked};$('#shbody').querySelectorAll('[data-ins]').forEach(i=>{if(i.value)INS[i.dataset.ins]=parseFloat(i.value)||0});save('mm.ins.v1',INS);closeSheet();render();toast('Insurance details saved.')}}
+
+/* ---------- net worth over time ---------- */
+function nwParts(at){const it=invTotals();const val=k=>NW[k]!=null&&NW[k]!==''?+NW[k]:(it[k]||0);const bb=bankBalance();
+  const now={bank:bb?bb.s:0,dep:depTotal(),other:['mf','us','gold','pf','fd','other'].reduce((a,k)=>a+val(k),0),liab:loanRemaining()+(+NW.owe||0)};now.total=now.bank+now.dep+now.other-now.liab;return now}
+function nwAt(e){// estimate: balances at that date + deposits then + today's other assets minus investments made after that date
+  let bank=0;for(const a of accounts()){if(isCardAcct(a))continue;const lb=TX.filter(t=>t.acct===a&&t.bal!=null&&+t.date<=+e).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];if(lb)bank+=lb.bal}
+  const dep=DEPS.filter(d=>+d.amt>0&&+dParse(d.open)<=+e&&!(d.closed&&(typeof d.closed!=='string'||+dParse(d.closed)<=+e))).reduce((a,d)=>a+(d.type==='FD'?depValue(d,e):rdDates(d).filter(x=>+x<=+e).length*(+d.amt)),0);
+  const N=nwParts();const later=TX.filter(t=>t.type==='debit'&&t.cat==='Investments'&&+t.date>+e).reduce((a,t)=>a+t.amount,0);
+  return{bank,dep,other:Math.max(0,N.other-later),liab:N.liab,total:bank+dep+Math.max(0,N.other-later)-N.liab}}
+function nwHistory(){const H=load('mm.nwHist')||{};const ms=allMonths();const cur=cyc(new Date());const out=ms.map(m=>{const B=cycBounds(m);const e=+B.e>Date.now()?new Date():B.e;return{m,v:H[m]!=null&&m!==cur?H[m]:(m===cur||+B.e>=+lastDataDate()?nwParts().total:nwAt(e).total),saved:H[m]!=null}});return out.slice(-12)}
+function snapNW(){if(!TX.length)return;const H=load('mm.nwHist')||{};H[cyc(new Date())]=Math.round(nwParts().total);save('mm.nwHist',H)}
+function nwTrendCard(){const L=nwHistory();if(L.length<2)return '';const mx=Math.max(...L.map(x=>x.v),1),mn=Math.min(0,...L.map(x=>x.v));const first=L[0],last=L[L.length-1];const g=(last.v-first.v)/(L.length-1);
+  return '<div class="card" id="nwTrend"><div class="chead"><h3>📈 Net worth over time</h3><span class="sub">'+(g>=0?'+':'−')+inrC(Math.abs(g))+'/month</span></div>'+
+   '<div class="ivbars">'+L.map(x=>'<div class="ivb'+(x===last?' sel':'')+'"><b class="num">'+inrC(x.v).replace('₹','')+'</b><div class="col"><i style="height:'+Math.max(2,(x.v-mn)/(mx-mn)*100).toFixed(1)+'%;background:'+(x===last?'var(--acc)':'#0ea5e9')+'"></i></div><span>'+esc(ymLabel(x.m).replace(/ \d{4}$/,''))+'</span></div>').join('')+'</div>'+
+   '<div class="ivsum '+(last.v>=first.v?'ok':'bad')+'">'+(last.v>=first.v?'✅ Up '+inrC(last.v-first.v):'⚠️ Down '+inrC(first.v-last.v))+' since '+esc(ymLabel(first.m))+'.</div><p class="sub" style="margin:4px 2px 0">Past months are estimated from statement balances, FDs/RDs and investments made since then (market gains not included). From now on the app saves your actual net worth every month.</p></div>'}
+
+/* ---------- weekly summary ---------- */
+const wkKey=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return ymd(x)};
+function weekly(){const end=lastDataDate();const e=new Date(end);e.setHours(23,59,59);const s=new Date(+e-7*864e5+1000);
+  const T=SC().filter(t=>+t.date>=+s&&+t.date<=+e);const sp=T.filter(isSpend);const spent=sp.reduce((a,t)=>a+t.amount-splitShare(t),0);
+  const cats=groupBy(sp,t=>t.cat).slice(0,3);const ex=sp.filter(t=>kindOf(t)==='extra').reduce((a,t)=>a+t.amount-splitShare(t),0);const inv=T.filter(t=>t.type==='debit'&&t.cat==='Investments').reduce((a,t)=>a+t.amount,0);
+  const big=sp.slice().sort((a,b)=>b.amount-a.amount)[0];const X=trackState();const U=upcoming(7).filter(r=>r.type==='debit');
+  return{s,e,spent,cats,ex,inv,big,X,U,n:sp.length}}
+function weeklyText(){const W=weekly();const L=['💰 Money Map: my week ('+dShort(W.s)+' – '+dShort(W.e)+')','',
+  'Spent: '+inr(W.spent)+' in '+W.n+' payments'+(W.ex?' (extras '+inr(W.ex)+')':''),
+  ...(W.cats.length?['Top: '+W.cats.map(c=>c.k+' '+inr(c.s)).join(', ')]:[]),
+  ...(W.big?['Biggest: '+W.big.merchant+' '+inr(W.big.amount)]:[]),
+  ...(W.inv?['Invested: '+inr(W.inv)]:[])];
+  if(W.X){const left=Math.max(0,W.X.L-W.X.S.extra);L.push('','This month ('+ymLabel(W.X.m)+'): invested '+inr(W.X.S.inv)+' of '+inr(invGoal)+' goal; extras '+inr(W.X.S.extra)+' of '+inr(W.X.L)+(W.X.isLive?' → '+inr(left)+' left':''))}
+  if(W.U.length)L.push('','Due next 7 days: '+W.U.map(r=>r.t.merchant+' '+inr(r.avg)+' ('+dShort(r.next)+')').join(', '));
+  return L.join('\n')}
+function weeklyCard(){if(!TX.length)return '';const W=weekly();
+  return '<div class="card" id="wkCard"><div class="chead"><h3>📬 Weekly summary</h3><span class="sub">'+esc(dShort(W.s))+' – '+esc(dShort(W.e))+'</span></div>'+
+   '<div class="mstats"><div><b class="num">'+inr(W.spent)+'</b><small>spent</small></div><div><b class="num">'+inr(W.ex)+'</b><small>extras</small></div><div><b class="num pos">'+inr(W.inv)+'</b><small>invested</small></div></div>'+
+   (W.cats.length?W.cats.map(c=>'<div class="ivrow"><span>'+esc(C(c.k).e+' '+c.k)+'<small>'+c.n+' payment'+(c.n>1?'s':'')+'</small></span><b class="num">'+inr(c.s)+'</b></div>').join(''):'<p class="empty">No spending in these 7 days.</p>')+
+   (W.U.length?'<div class="ivsum warn" style="margin-top:6px">📅 Due next 7 days: '+esc(W.U.map(r=>r.t.merchant+' '+inr(r.avg)).join(', '))+'</div>':'')+
+   (+W.e<Date.now()-3*864e5?'<p class="sub" style="margin:6px 2px 0">Your data ends '+esc(dShort(W.e))+'. Upload newer statements for this week.</p>':'')+
+   '<div class="more"><button class="ibtn soft" id="wkShare">📤 Share on WhatsApp</button></div></div>'}
+async function shareWeekly(){const txt=weeklyText();try{if(navigator.share){await navigator.share({text:txt});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(txt);toast('Copied. Paste it in WhatsApp.')}catch(e){window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank')}}
+function weeklyDue(){const d=new Date();if(d.getDay()!==0&&d.getDay()!==1)return false;return load('mm.wkSeen')!==wkKey(d)&&TX.length>0}
+
+/* ---------- March tax-saving reminder ---------- */
+function taxDeadline(){const now=new Date();const fy=fyOf(now);const end=new Date(fy+1,2,31);const days=Math.ceil((+end-+now)/864e5);
+  const Y=taxYear(fy);const c=Math.min(150000,Y.c80),left80c=Math.max(0,150000-Y.c80),left80d=Math.max(0,25000-Y.d80);
+  const regime=Y.est?(Y.est.nt<=Y.est.ot?'new':'old'):null;
+  return{fy,end,days,left80c,left80d,regime,est:Y.est,c80:Y.c80,d80:Y.d80,active:days<=90&&days>=0}}
+function taxDeadlineHtml(){const T=taxDeadline();if(!T.active)return '';
+  if(T.regime==='new')return '<div class="ivsum ok">🧾 <b>'+T.days+' days to 31 March.</b> The new regime is cheaper for you (saves '+inr(T.est.ot-T.est.nt)+'), so you don\'t need to buy 80C/80D products just to save tax.</div>';
+  if(!T.left80c&&!T.left80d)return '<div class="ivsum ok">🧾 80C and 80D are fully used for FY '+T.fy+'-'+String(T.fy+1).slice(2)+'.</div>';
+  return '<div class="ivsum '+(T.days<=30?'bad':'warn')+'">⏰ <b>'+T.days+' days left to save tax</b> (31 March)'+(T.regime==='old'?' · the old regime is cheaper for you':'')+'.<br><small>'+(T.left80c?'80C: invest '+inr(T.left80c)+' more (ELSS, PPF, NPS, LIC). ':'')+(T.left80d?'80D: '+inr(T.left80d)+' room for health insurance premium. ':'')+'Saves up to '+inr((T.left80c+T.left80d)*0.312)+' at the 30% slab.'+(T.regime?'':' Enter your salary in the year-end tax summary to check which regime is better.')+'</small></div>'}
+function taxIcs(){const fy=fyOf(new Date());const ev=(d,s)=>['BEGIN:VEVENT','UID:mm-tax-'+d+'@moneymap','DTSTAMP:'+d+'T000000Z','DTSTART;VALUE=DATE:'+d,'SUMMARY:'+s,'DESCRIPTION:Check Plan → Tax saving in Money Map: https://tiwary9847.github.io/Moneyview/','BEGIN:VALARM','TRIGGER:PT9H','ACTION:DISPLAY','DESCRIPTION:'+s,'END:VALARM','END:VEVENT'];
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MoneyMap//EN',...ev((fy+1)+'0115','Tax saving: check 80C/80D gap (Money Map)'),...ev((fy+1)+'0301','Tax saving: invest before 31 March'),...ev((fy+1)+'0320','LAST CALL: tax-saving investments by 31 March'),'END:VCALENDAR'].join('\r\n')}
+async function saveTaxReminder(){const name='money-map-tax-reminders.ics';const data=taxIcs();
+  if(window.claude&&window.claude.use){try{const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data});toast('Saved. Open it to add 15 Jan, 1 Mar and 20 Mar reminders.');return}}catch(e){}}
+  const blob=new Blob([data],{type:'text/calendar'});
+  try{const f=new File([blob],name,{type:'text/calendar'});if(navigator.canShare&&navigator.canShare({files:[f]})&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({files:[f],title:'Tax reminders'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Open the downloaded file to add the reminders to your calendar.')}
+function taxAlertDue(){const T=taxDeadline();if(!T.active||T.regime==='new'||(!T.left80c&&!T.left80d))return null;const k=T.fy+'|'+Math.floor((90-T.days)/14);return load('mm.taxSeen')===k?null:{...T,k}}
+
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -1826,10 +1916,10 @@ function taxAuto(){const fy=fyOf(new Date());const T=TX.filter(t=>t.type==='debi
 function taxCard(){
   const a=taxAuto();const c=a.c80+(+TAX.epf||0)+(+TAX.elss||0)+(+TAX.ppf||0)+(+TAX.other||0)+(+TAX.home||0);const d=a.d80+(+TAX.d80||0);
   const cl=Math.min(150000,c),left=Math.max(0,150000-c);const end=new Date(a.fy+1,2,31);const mleft=Math.max(1,(end.getFullYear()-new Date().getFullYear())*12+end.getMonth()-new Date().getMonth()+1);
-  return '<div class="card"><div class="chead"><h3>🧾 Tax saving · FY '+a.fy+'-'+String(a.fy+1).slice(2)+'</h3><button class="link" id="editTax">Edit</button></div>'+
+  return '<div class="card"><div class="chead"><h3>🧾 Tax saving · FY '+a.fy+'-'+String(a.fy+1).slice(2)+'</h3><span><button class="link" id="taxRem">🔔 Remind me</button> <button class="link" id="editTax">Edit</button></span></div>'+taxDeadlineHtml()+
    '<div class="bud"><div class="top"><span>80C</span><span class="num">'+inr(cl)+' <small>of ₹1,50,000</small></span></div><div class="prog"><i style="width:'+(cl/1500).toFixed(1)+'%;background:#16a34a"></i></div></div>'+
    '<div class="bud"><div class="top"><span>80D health insurance</span><span class="num">'+inr(d)+' <small>of ₹25,000</small></span></div><div class="prog"><i style="width:'+Math.min(100,d/250).toFixed(1)+'%;background:#0d9488"></i></div></div>'+
-   '<div class="ivsum '+(left?'warn':'ok')+'">'+(left?'Invest <b>'+inr(left)+'</b> more in 80C by 31 Mar (about '+inr(left/mleft)+'/month) to save up to <b>'+inr(left*0.312)+'</b> tax at the 30% slab.':'✅ 80C limit used.')+'</div>'+
+   (taxDeadline().active?'':'<div class="ivsum '+(left?'warn':'ok')+'">'+(left?'Invest <b>'+inr(left)+'</b> more in 80C by 31 Mar (about '+inr(left/mleft)+'/month) to save up to <b>'+inr(left*0.312)+'</b> tax at the 30% slab.':'✅ 80C limit used.')+'</div>')+
    '<p class="sub" style="margin:4px 2px 0">Found in statements: '+inr(a.c80)+' (LIC/PPF/ELSS etc.)'+(a.d80?', '+inr(a.d80)+' health insurance':'')+'. Add EPF and ELSS SIPs with Edit. Only applies to the old tax regime.</p></div>';
 }
 function openTax(){const F=[['epf','EPF deducted from salary (this FY)'],['elss','ELSS / tax-saver mutual funds'],['ppf','PPF'],['home','Home loan principal'],['other','Other 80C (tuition, NSC…)'],['d80','Health insurance (80D) not in statements']];
@@ -1982,10 +2072,12 @@ let ccLimit=load('mm.ccLimit');if(ccLimit==null)ccLimit=10000;
 function ccMonths(){if(!(ccLimit>0))return[];const now=new Date();return [...new Set(TX.map(t=>cyc(t.date)))].sort().slice(-7).map(m=>{const B=cycBounds(m);const T=TX.filter(t=>cyc(t.date)===m&&t.type==='debit'&&!isCardAcct(t.acct)&&(t.cat==='Credit Card Bill'||(t.link&&/credit ?card|cred/i.test(t.desc))));const s=T.reduce((a,t)=>a+t.amount,0);return{m,s,T,cur:+now>=+B.s&&+now<=+B.e+864e5}}).filter(x=>x.s>ccLimit)}
 function invProblems(){if(!(invGoal>0))return[];return investMonths().slice(-7).filter(x=>x.st!=='partial'&&x.s<invGoal)}
 function invAlert(){
-  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();const TR=(trackState()||{issues:[]}).issues.filter(i=>!/^Investing only|not yet explained/.test(i.t));const DM=depMaturing();const BA=budAlerts();const CBm=load('mm.cbSeen')===cyc(new Date())?[]:cardBillCheck();if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length&&!TR.length&&!DM.length&&!BA.length&&!CBm.length)return;
+  const P=invProblems(),CC=ccMonths(),FE=newFees(),RF=refundStatus().filter(r=>!r.back&&r.days>14);const ST=load('mm.staleSeen')===ymd(new Date())?[]:staleAccounts();const TR=(trackState()||{issues:[]}).issues.filter(i=>!/^Investing only|not yet explained/.test(i.t));const DM=depMaturing();const BA=budAlerts();const WK=weeklyDue()?weekly():null;const TXD=taxAlertDue();const CBm=load('mm.cbSeen')===cyc(new Date())?[]:cardBillCheck();if(!P.length&&!CC.length&&!FE.length&&!RF.length&&!ST.length&&!TR.length&&!DM.length&&!BA.length&&!CBm.length&&!WK&&!TXD)return;
   const done=P.filter(x=>x.st==='done'),cur=P.find(x=>x.st==='current');
   let h='<div class="mbox" role="alertdialog" aria-modal="true"><div class="mic">⚠️</div>';
   if(DM.length)h+='<h2>🏦 Deposit maturing</h2>'+DM.map(x=>'<div class="mline '+(x.days<0?'warn':'ok')+'"><span>'+esc(x.d.bank+' '+x.d.type+(x.d.last?' ··'+x.d.last:''))+'</span><b class="num">'+inr(depValue(x.d,dParse(x.d.mature)))+'</b><small>'+(x.days<0?'matured '+(-x.days)+' days ago. Reinvest it so it doesn\'t sit idle.':x.days===0?'matures today':'matures in '+x.days+' days ('+esc(dShort(dParse(x.d.mature)))+'). Decide: renew, move to MF, or keep for a goal.')+'</small></div>').join('');
+  if(TXD)h+='<h2>⏰ Tax-saving deadline</h2><div class="mline '+(TXD.days<=30?'bad':'warn')+'"><span>'+TXD.days+' days to 31 March</span><b class="num">'+inr(TXD.left80c+TXD.left80d)+'</b><small>'+(TXD.left80c?'80C gap '+inr(TXD.left80c)+'. ':'')+(TXD.left80d?'80D gap '+inr(TXD.left80d)+'. ':'')+'Could save up to '+inr((TXD.left80c+TXD.left80d)*0.312)+' tax.</small></div>';
+  if(WK)h+='<h2>📬 Your week</h2><div class="mline ok"><span>'+esc(dShort(WK.s))+' – '+esc(dShort(WK.e))+'</span><b class="num">'+inr(WK.spent)+'</b><small>spent'+(WK.cats.length?', mostly '+esc(WK.cats.map(c=>c.k).slice(0,2).join(' & ')):'')+(WK.U.length?'. Due next 7 days: '+esc(WK.U.map(r=>r.t.merchant+' '+inr(r.avg)).join(', ')):'')+'</small></div>';
   if(BA.length)h+='<h2>🎯 Budget alert</h2>'+BA.map(r=>'<div class="mline '+(r.lv==='over'?'bad':'warn')+'"><span>'+esc(r.k===TOTAL?'Total spending':r.k)+'</span><b class="num">'+inr(r.s)+'</b><small>'+(r.lv==='over'?inr(r.s-r.b)+' over the '+inr(r.b)+' budget':r.lv==='near'?Math.round(r.p*100)+'% of the '+inr(r.b)+' budget used. '+inr(r.b-r.s)+' left':'on pace for '+inr(r.proj)+', above the '+inr(r.b)+' budget. Slow down')+'</small></div>').join('');
   if(CBm.length)h+='<h2>💳 Card statement missing</h2>'+CBm.map(g=>'<div class="mline warn"><span>'+esc(g.k)+'</span><b class="num">'+inr(g.s)+'</b><small>bill paid, but this card\'s statement isn\'t uploaded. Purchases on it are unknown.</small></div>').join('');
   if(TR.length)h+='<h2>🧭 Going off track</h2>'+TR.map(i=>'<div class="mline '+i.lv+'"><span>'+esc(i.t)+'</span><b></b><small>'+esc(i.s)+'</small></div>').join('');
@@ -1999,7 +2091,7 @@ function invAlert(){
   if(P.length)h+='<p class="sub">Counted: mutual funds &amp; SIPs, stocks, US stocks (USD remittances), Tanishq and the ₹7,600 SIP to Kavindra Kumar.</p>';
   h+='<div class="mbtns"><button class="ibtn ghost" id="mSee">See details</button><button class="ibtn" id="mOk">OK, got it</button></div></div>';
   const d=document.createElement('div');d.className='modal';d.innerHTML=h;document.body.appendChild(d);
-  const close=()=>{d.remove();if(BA.length)save('mm.budSeen',(load('mm.budSeen')||[]).concat(BA.map(r=>r.key)).slice(-200));if(CBm.length)save('mm.cbSeen',cyc(new Date()));if(DM.length)save('mm.depSeen',(load('mm.depSeen')||[]).concat(DM.map(x=>x.d.id+x.d.mature)));{const big=TR.filter(i=>i.id).map(i=>i.id);if(big.length)save('mm.bigSeen',(load('mm.bigSeen')||[]).concat(big).slice(-300))}if(ST.length)save('mm.staleSeen',ymd(new Date()));if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){if(CC.length)go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});else go('overview');return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
+  const close=()=>{d.remove();if(WK)save('mm.wkSeen',wkKey(new Date()));if(TXD)save('mm.taxSeen',TXD.k);if(BA.length)save('mm.budSeen',(load('mm.budSeen')||[]).concat(BA.map(r=>r.key)).slice(-200));if(CBm.length)save('mm.cbSeen',cyc(new Date()));if(DM.length)save('mm.depSeen',(load('mm.depSeen')||[]).concat(DM.map(x=>x.d.id+x.d.mature)));{const big=TR.filter(i=>i.id).map(i=>i.id);if(big.length)save('mm.bigSeen',(load('mm.bigSeen')||[]).concat(big).slice(-300))}if(ST.length)save('mm.staleSeen',ymd(new Date()));if(FE.length){const seen=load('mm.feesSeen')||[];save('mm.feesSeen',seen.concat(FE.map(t=>t.id)))}};$('#mOk').onclick=close;$('#mSee').onclick=()=>{close();if(!P.length){if(CC.length)go('transactions',{cat:'Credit Card Bill',mkey:null,type:'all',month:'all',limit:80});else go('overview');return}go('overview');setTimeout(()=>{const e=$('#invcard');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},80)};
 }
 function investCard(){
   if(!(invGoal>0))return '';
@@ -2136,7 +2228,7 @@ function coverageCard(){
     (SI.CB.length?'<div style="padding:10px 0 2px"><b style="font-size:14px">💳 Card bills paid, card statement missing</b>'+SI.CB.map(g=>'<p class="sub neg" style="margin:4px 0">'+esc(g.k)+': '+inr(g.s)+' paid ('+esc(g.L.map(t=>dShort(t.date)).join(', '))+'). Upload this card\'s statement so the purchases get categorised instead of sitting in Extras as one lump.</p>').join('')+'</div>':(accounts().some(isCardAcct)||TX.some(t=>t.cat==='Credit Card Bill')?'<p class="sub pos" style="margin:8px 0 0">✓ Every recent card bill has its card statement.</p>':''))+'</div>';
 }
 /* backup & restore */
-function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,cas:CAS,split:SPLIT,dep:DEPS,subs:SUBST,saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
+function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,cas:CAS,split:SPLIT,dep:DEPS,subs:SUBST,ins:INS,nwHist:load('mm.nwHist'),saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
 async function backup(){
   if(!TX.length){toast('Nothing to back up yet.');return}
   const name='money-map-backup-'+ymd(new Date())+'.json';
@@ -2153,7 +2245,7 @@ function restoreBackup(file){
     const b=JSON.parse(r.result);if(b.app!=='moneymap'||!b.data||!Array.isArray(b.data.tx))throw 0;
     userRules=Object.assign({},b.rules||{},userRules);aiRules=Object.assign({},b.ai||{},aiRules);budgets=Object.assign({},b.budgets||{},budgets);
     save('mm.rules.v1',userRules);save('mm.ai.v1',aiRules);save('mm.budget.v1',budgets);
-    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.cas){const ks=new Set(CAS.map(x=>x.asOf+x.src));CAS=CAS.concat(e.cas.filter(x=>!ks.has(x.asOf+x.src))).sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS)}if(e.split){SPLIT=Object.assign({},e.split,SPLIT);save('mm.split.v1',SPLIT)}if(e.subs){SUBST=Object.assign({},e.subs,SUBST);save('mm.subs.v1',SUBST)}if(e.dep)addDeps(e.dep.map(x=>Object.assign({},x,{id:undefined})));if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
+    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.cas){const ks=new Set(CAS.map(x=>x.asOf+x.src));CAS=CAS.concat(e.cas.filter(x=>!ks.has(x.asOf+x.src))).sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS)}if(e.split){SPLIT=Object.assign({},e.split,SPLIT);save('mm.split.v1',SPLIT)}if(e.ins&&!INS.set){INS=e.ins;save('mm.ins.v1',INS)}if(e.nwHist)save('mm.nwHist',Object.assign({},e.nwHist,load('mm.nwHist')||{}));if(e.subs){SUBST=Object.assign({},e.subs,SUBST);save('mm.subs.v1',SUBST)}if(e.dep)addDeps(e.dep.map(x=>Object.assign({},x,{id:undefined})));if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
     const before=TX.length;const cur=load(STORE);
     const merged={v:1,files:[...new Set([...(cur&&cur.files||files),...(b.data.files||[])])],tx:[...(cur&&cur.tx||[]),...b.data.tx]};
     localStorage.setItem(STORE,JSON.stringify(merged));
@@ -2296,7 +2388,7 @@ $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()}
 $('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
 $('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
 $('#gmailBtn').onclick=gmailImport;
-document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('#exEdit,#tagUnclear,#subRev,#yoyUp');if(!x)return;if(x.id==='exEdit')openExLimit();else if(x.id==='subRev')openSubsReview();else if(x.id==='yoyUp'){view.showUpload=true;go('overview');window.scrollTo({top:0})}else openReview()});$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
+document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('#exEdit,#tagUnclear,#subRev,#yoyUp,#editIns,#wkShare,#taxRem');if(!x)return;if(x.id==='exEdit')openExLimit();else if(x.id==='editIns')openIns();else if(x.id==='wkShare')shareWeekly();else if(x.id==='taxRem')saveTaxReminder();else if(x.id==='subRev')openSubsReview();else if(x.id==='yoyUp'){view.showUpload=true;go('overview');window.scrollTo({top:0})}else openReview()});$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
 $('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
 $('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
 document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));

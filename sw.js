@@ -1,5 +1,5 @@
 // Money Map offline cache — the app works without internet once installed.
-const CACHE='moneymap-v16';
+const CACHE='moneymap-v17';
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable.png','./apple-touch-icon.png','./lib/xlsx.full.min.js','./lib/pdf.min.js','./lib/pdf.worker.min.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!=='mm-share').map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
