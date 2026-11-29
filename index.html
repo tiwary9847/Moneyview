@@ -1622,8 +1622,8 @@ async function gmailImport(){
   const st=$('#status');view.showUpload=true;render();setTimeout(()=>{const u=$('#uploadCard');if(u)u.scrollIntoView({behavior:'smooth'})},50);
   try{
     st.innerHTML='<span class="spin"></span>Signing in to Gmail…';const tok=await gmailToken();
-    const last=load('mm.gmailLast');const days=last?Math.min(400,Math.ceil((Date.now()-last)/864e5)+5):100;
-    const seen=new Set(load('mm.gmailSeen')||[]);let ids=[],pt='';
+    const fresh=!TX.some(t=>!isAlert(t));const last=fresh?null:load('mm.gmailLast');const days=last?Math.min(400,Math.ceil((Date.now()-last)/864e5)+5):100;
+    const seen=new Set(fresh?[]:(load('mm.gmailSeen')||[]));let ids=[],pt='';
     st.innerHTML='<span class="spin"></span>Looking for statements in the last '+days+' days…';
     do{const r=await gget('messages?maxResults=50&q='+encodeURIComponent(GQ+' newer_than:'+days+'d')+(pt?'&pageToken='+pt:''),tok);ids=ids.concat((r.messages||[]).map(m=>m.id));pt=r.nextPageToken||''}while(pt&&ids.length<150);
     let dn=0;try{const dq='{subject:"fixed deposit" subject:"recurring deposit" subject:"deposit advice"} newer_than:'+Math.max(days,800)+'d';const dr=await gget('messages?maxResults=50&q='+encodeURIComponent(dq),tok);
@@ -2090,14 +2090,14 @@ function linkCardBills(){const cards=[...new Set(TX.map(t=>t.acct))].filter(isCa
     const first=Math.min(...TX.filter(t=>t.acct===c).map(t=>+t.date));if(first<=+d.date-25*864e5){d.cat='Self Transfer';d.src='link'}}}
 let alertBusy=false;
 async function syncAlerts(tok,quiet){if(alertBusy)return 0;alertBusy=true;
-  try{const last=load('mm.alertLast');const days=last?Math.min(90,Math.ceil((Date.now()-last)/864e5)+2):60;
-    const aseen=new Set(load('mm.alertSeen')||[]);let ids=[],pt='';
+  try{const hasA=TX.some(isAlert);const last=hasA?load('mm.alertLast'):null;const days=last?Math.min(90,Math.ceil((Date.now()-last)/864e5)+2):60;
+    const skip=new Set(load('mm.alertSkip')||[]);const aseen=new Set([...skip,...TX.filter(isAlert).map(t=>t.id.slice(3))]);let ids=[],pt='';
     do{const r=await gget('messages?maxResults=100&q='+encodeURIComponent(AQ+' newer_than:'+days+'d')+(pt?'&pageToken='+pt:''),tok);ids=ids.concat((r.messages||[]).map(m=>m.id));pt=r.nextPageToken||''}while(pt&&ids.length<600);
     ids=ids.filter(id=>!aseen.has(id));const got=[];
     for(let i=0;i<ids.length;i+=8){const chunk=ids.slice(i,i+8);if(!quiet){const st=$('#status');if(st)st.innerHTML='<span class="spin"></span>Reading bank alerts '+Math.min(i+8,ids.length)+'/'+ids.length+'…'}
       const R=await Promise.all(chunk.map(id=>gget('messages/'+id+'?format=full',tok).catch(()=>null)));
-      R.forEach((m,j)=>{if(!m)return;const H=n=>((m.payload.headers||[]).find(h=>h.name.toLowerCase()===n)||{}).value||'';const a=parseAlert(H('subject'),mailText(m),+m.internalDate,H('from'));if(a){a.mid=m.id;got.push(a)}aseen.add(chunk[j])})}
-    const n=addAlerts(got);save('mm.alertSeen',[...aseen].slice(-4000));save('mm.alertLast',Date.now());
+      R.forEach((m,j)=>{if(!m)return;const H=n=>((m.payload.headers||[]).find(h=>h.name.toLowerCase()===n)||{}).value||'';const a=parseAlert(H('subject'),mailText(m),+m.internalDate,H('from'));if(a){a.mid=m.id;got.push(a)}else skip.add(chunk[j])})}
+    const n=addAlerts(got);save('mm.alertSkip',[...skip].slice(-3000));save('mm.alertLast',Date.now());
     if(n)afterDataChange();else render();
     return n}finally{alertBusy=false}}
 async function gmailSyncNow(interactive){if(inArtifact()){toast('Gmail sync works in the installed phone app (tiwary9847.github.io/Moneyview).');return}
@@ -2106,7 +2106,7 @@ async function gmailSyncNow(interactive){if(inArtifact()){toast('Gmail sync work
   catch(e){GTOK=null;save('mm.gtok',null);if(interactive)toast('Gmail sync failed: '+(e.message||e))}}
 function gsyncCard(){if(!GCID||inArtifact())return '';const last=load('mm.alertLast');const age=last?Date.now()-last:1e12;if(age<3*3600e3)return '';
   return '<div class="card" id="gsyncCard" style="display:flex;align-items:center;gap:12px;padding:12px 14px"><div style="flex:1;min-width:0"><b style="font-size:14px">Bank alerts in Gmail</b><div class="sub" style="font-size:12.5px">'+(last?'Synced '+daysAgo(last):'Not synced yet')+'</div></div><button class="ibtn" id="gsyncBtn" style="padding:8px 14px">Sync</button></div>'}
-function autoSync(){if(!GCID||inArtifact()||!TX.length)return;const last=load('mm.alertLast');if(last&&Date.now()-last<15*60e3)return;if(GTOK&&GTOK.exp>Date.now()+60000)gmailSyncNow(false)}
+function autoSync(){if(!GCID||inArtifact())return;const last=load('mm.alertLast');if(last&&Date.now()-last<15*60e3&&TX.some(isAlert))return;if(GTOK&&GTOK.exp>Date.now()+60000)gmailSyncNow(false)}
 
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
