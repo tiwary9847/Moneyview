@@ -1401,7 +1401,7 @@ function openCash(){
 }
 
 /* ---------- plan: loans, home goal, net worth ---------- */
-let LOANS=load('mm.loan.v1')||{};let HOME=load('mm.home.v1')||{price:4000000,pct:20,saved:0};let NW=load('mm.nw.v1')||{};
+let LOANS=load('mm.loan.v1')||{};let HOME=load('mm.home.v1')||{price:4000000,pct:20,saved:0};let NW=load('mm.nw.v1')||{};if(!load('mm.nwMig2')){if(NW.fd!=null&&NW.fd!==''&&NW.fdv==null){NW.fdv=NW.fd;delete NW.fd;save('mm.nw.v1',NW)}save('mm.nwMig2',1)}
 function loanGroups(){return groupBy(TX.filter(t=>t.type==='debit'&&t.cat==='EMI & Loans'),t=>t.mkey)}
 function loanCard(){
   const G=loanGroups();if(!G.length)return '';
@@ -1437,23 +1437,31 @@ function openHome(){
    '<div class="more" style="margin-top:16px"><button class="ibtn" id="hSave">Save</button></div>');
   $('#hSave').onclick=()=>{HOME={price:parseFloat($('#hP').value)||0,pct:parseFloat($('#hPct').value)||20,saved:parseFloat($('#hS').value)||0};save('mm.home.v1',HOME);closeSheet();render();toast('Home goal saved.')};
 }
-const NWF=[['mf','📈 Mutual funds & stocks','Groww, Indian Clearing Corp'],['us','🇺🇸 US stocks',''],['gold','🪙 Gold (Tanishq etc.)',''],['pf','🏛️ PF / PPF / NPS',''],['fd','🏦 Other savings (FDs not in the FD list)',''],['other','🏠 Other assets',''],['owe','💳 Other money owed','credit card dues, personal loans']];
+const NWF=[['mf','📈 Mutual funds & stocks','Groww, Indian Clearing Corp'],['us','🇺🇸 US stocks',''],['gold','🪙 Gold (Tanishq etc.)',''],['pf','🏛️ PF / PPF / NPS',''],['fdv','🔒 Fixed deposits (FD)',''],['rdv','🔁 Recurring deposits (RD)',''],['fd','🏦 Other savings','other bank accounts, cash at home'],['other','🏠 Other assets',''],['owe','💳 Other money owed','credit card dues, personal loans']];
+function depKind(ty){return depActive().filter(d=>d.type===ty&&+d.amt>0).reduce((a,d)=>a+depValue(d),0)}
+const hasV=k=>NW[k]!=null&&NW[k]!=='';
+function fdVal(){return hasV('fdv')?+NW.fdv:depKind('FD')}
+function rdVal(){return hasV('rdv')?+NW.rdv:depKind('RD')}
+function depBoth(){return fdVal()+rdVal()}
 function invTotals(){const I=TX.filter(t=>t.type==='debit'&&t.cat==='Investments');return{mf:I.filter(t=>/groww|clearing|indian cl|mutual|zerodha|upstox|kuvera|ncl/i.test(t.desc)).reduce((a,t)=>a+t.amount,0),us:I.filter(t=>/outward rem|foreign/i.test(t.desc)).reduce((a,t)=>a+t.amount,0),gold:I.filter(t=>/tanishq|gold/i.test(t.desc)).reduce((a,t)=>a+t.amount,0)}}
 function netWorthCard(){
   const bb=bankBalance();const lr=loanRemaining();const it=invTotals();
   const val=k=>NW[k]!=null&&NW[k]!==''?+NW[k]:(it[k]||0);
-  const dt=depTotal();const assets=(bb?bb.s:0)+dt+['mf','us','gold','pf','fd','other'].reduce((a,k)=>a+val(k),0);const liab=lr+(+NW.owe||0);
+  const fv=fdVal(),rv=rdVal();const assets=(bb?bb.s:0)+fv+rv+['mf','us','gold','pf','fd','other'].reduce((a,k)=>a+val(k),0);const liab=lr+(+NW.owe||0);
+  const nF=depActive().filter(d=>d.type==='FD').length,nR=depActive().filter(d=>d.type==='RD').length;
   const set=Object.keys(NW).length>0;
   return '<div class="card"><div class="chead"><h3>💎 Net worth</h3><button class="link" id="editNW">'+(set?'Edit':'Add values')+'</button></div><div class="big num" style="font-size:30px;font-weight:800">'+inr(assets-liab)+'</div>'+
    '<div class="ivrow"><span>🏦 Bank balance<small>'+(bb?'from statements, '+esc(dShort(bb.asOf)):'no balance in statements')+'</small></span><b class="num">'+inr(bb?bb.s:0)+'</b></div>'+
-   (dt?'<div class="ivrow"><span>🔒 FDs &amp; RDs<small>'+depActive().length+' deposits, with interest so far</small></span><b class="num">'+inr(dt)+'</b></div>':'')+
-   NWF.filter(f=>f[0]!=='owe'&&val(f[0])).map(f=>'<div class="ivrow"><span>'+f[1]+'<small>'+(NW[f[0]]!=null&&NW[f[0]]!==''?'your value':'invested in these statements (cost)')+'</small></span><b class="num">'+inr(val(f[0]))+'</b></div>').join('')+
+   (fv?'<div class="ivrow"><span>🔒 Fixed deposits (FD)<small>'+(hasV('fdv')?'your value':nF+' FD'+(nF>1?'s':'')+' from your list, with interest so far')+'</small></span><b class="num">'+inr(fv)+'</b></div>':'')+
+   (rv?'<div class="ivrow"><span>🔁 Recurring deposits (RD)<small>'+(hasV('rdv')?'your value':nR+' RD'+(nR>1?'s':'')+' from your list, instalments + interest')+'</small></span><b class="num">'+inr(rv)+'</b></div>':'')+
+   NWF.filter(f=>!['owe','fdv','rdv'].includes(f[0])&&val(f[0])).map(f=>'<div class="ivrow"><span>'+f[1]+'<small>'+(NW[f[0]]!=null&&NW[f[0]]!==''?'your value':'invested in these statements (cost)')+'</small></span><b class="num">'+inr(val(f[0]))+'</b></div>').join('')+
    (lr?'<div class="ivrow"><span>🏦 Loans left</span><b class="num neg">−'+inr(lr)+'</b></div>':'')+(+NW.owe?'<div class="ivrow"><span>💳 Other money owed</span><b class="num neg">−'+inr(+NW.owe)+'</b></div>':'')+
    (set?'':'<p class="sub" style="margin:8px 2px 0">Investments show only what was paid during these statements. Tap <b>Add values</b> to enter today\'s real portfolio values.</p>')+'</div>';
 }
 function openNW(){
   const it=invTotals();
-  openSheet('<div class="dhead"><h2>Your assets</h2><div class="sub">Enter current values from Groww, your US broker, PF passbook etc. Leave blank to use what the statements show.</div></div>'+NWF.map(f=>'<div class="binp"><span>'+f[1]+'<small>'+(it[f[0]]?'paid in statements: '+inr(it[f[0]]):esc(f[2]))+'</small></span><input type="number" inputmode="numeric" data-nw="'+f[0]+'" value="'+(NW[f[0]]??'')+'" placeholder="₹"></div>').join('')+
+  openSheet('<div class="dhead"><h2>Your assets</h2><div class="sub">Enter current values from Groww, your US broker, PF passbook etc. Leave blank to use what the statements show.</div></div>'+NWF.map(f=>(()=>{const dk=f[0]==='fdv'?depKind('FD'):f[0]==='rdv'?depKind('RD'):0;const hint=dk?'from your FD/RD list: '+inr(dk)+'. Leave blank to use it':f[0]==='fdv'||f[0]==='rdv'?'total value today, incl. interest':it[f[0]]?'paid in statements: '+inr(it[f[0]]):esc(f[2]);
+   return '<div class="binp"><span>'+f[1]+'<small>'+hint+'</small></span><input type="number" inputmode="numeric" data-nw="'+f[0]+'" value="'+(NW[f[0]]??'')+'" placeholder="'+(dk?Math.round(dk):'₹')+'"></div>'})()).join('')+
    '<div class="more" style="margin-top:16px"><button class="ibtn" id="nwSave">Save</button></div>');
   $('#nwSave').onclick=()=>{NW={};$('#shbody').querySelectorAll('[data-nw]').forEach(i=>{if(i.value!=='')NW[i.dataset.nw]=parseFloat(i.value)||0});save('mm.nw.v1',NW);closeSheet();render();toast('Net worth updated.')};
 }
@@ -1924,7 +1932,7 @@ function premiumsFound(){const lim=new Date(Date.now()-400*864e5);const T=TX.fil
     const next=new Date(last.date);if(monthly)next.setMonth(next.getMonth()+1);else next.setFullYear(next.getFullYear()+1);
     const kind=/health|star|care|niva|bupa|ergo|mediclaim|aditya birla health/i.test(last.desc+' '+x.name)?'health':/term|life|lic|hdfc life|icici pru|max life|tata aia|sbi life|bajaj allianz life/i.test(last.desc+' '+x.name)?'life':/motor|car|bike|vehicle|acko|digit/i.test(last.desc+' '+x.name)?'motor':'other';
     return{name:x.name,amt:last.amount,last:last.date,next,monthly,kind,n:x.L.length}}).sort((a,b)=>a.next-b.next)}
-function insState(){const sal=annualSalary();const lr=loanRemaining();const liquid=(bankBalance()||{s:0}).s+depTotal();
+function insState(){const sal=annualSalary();const lr=loanRemaining();const liquid=(bankBalance()||{s:0}).s+depBoth()+(+NW.fd||0);
   const termNeed=Math.max(0,Math.round((sal*10+lr-liquid)/500000)*500000);const term=(+INS.term||0)+(+INS.termEmp||0);
   const healthNeed=1000000;const health=(+INS.health||0);const emp=+INS.healthEmp||0;
   const P=premiumsFound();const due=P.filter(p=>{const d=Math.round((+p.next-Date.now())/864e5);return d<=30&&d>=-15});
@@ -1947,7 +1955,7 @@ function openIns(){const F=[['term','Term life cover you bought (₹)'],['termEm
 
 /* ---------- net worth over time ---------- */
 function nwParts(at){const it=invTotals();const val=k=>NW[k]!=null&&NW[k]!==''?+NW[k]:(it[k]||0);const bb=bankBalance();
-  const now={bank:bb?bb.s:0,dep:depTotal(),other:['mf','us','gold','pf','fd','other'].reduce((a,k)=>a+val(k),0),liab:loanRemaining()+(+NW.owe||0)};now.total=now.bank+now.dep+now.other-now.liab;return now}
+  const now={bank:bb?bb.s:0,dep:depBoth(),other:['mf','us','gold','pf','fd','other'].reduce((a,k)=>a+val(k),0),liab:loanRemaining()+(+NW.owe||0)};now.total=now.bank+now.dep+now.other-now.liab;return now}
 function nwAt(e){// estimate: balances at that date + deposits then + today's other assets minus investments made after that date
   let bank=0;for(const a of accounts()){if(isCardAcct(a))continue;const lb=TX.filter(t=>t.acct===a&&t.bal!=null&&+t.date<=+e).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];if(lb)bank+=lb.bal}
   const dep=DEPS.filter(d=>+d.amt>0&&+dParse(d.open)<=+e&&!(d.closed&&(typeof d.closed!=='string'||+dParse(d.closed)<=+e))).reduce((a,d)=>a+(d.type==='FD'?depValue(d,e):rdDates(d).filter(x=>+x<=+e).length*(+d.amt)),0);
@@ -2102,12 +2110,12 @@ function openGoal(id){const g=GOALS.find(x=>x.id===id)||{id:'g'+Date.now(),name:
   if($('#gDel'))$('#gDel').onclick=()=>{GOALS=GOALS.filter(x=>x!==g);save('mm.goals.v1',GOALS);closeSheet();render()}}
 
 /* ---------- emergency fund ---------- */
-function emergencyCard(){const bb=bankBalance();const dt=depTotal();const liquid=(bb?bb.s:0)+(+NW.fd||0)+dt;const ms=fullMonths();if(!ms.length)return '';
+function emergencyCard(){const bb=bankBalance();const dt=depBoth();const liquid=(bb?bb.s:0)+(+NW.fd||0)+dt;const ms=fullMonths();if(!ms.length)return '';
   const ess=ms.reduce((a,m)=>a+stats(SC().filter(t=>pm(t)===m)).spent,0)/ms.length;
   const months=ess?liquid/ess:0;const target=ess*6;
   return '<div class="card"><div class="chead"><h3>🛟 Emergency fund</h3><span class="sub">6 months is safe</span></div><div class="big num" style="font-size:28px;font-weight:800">'+months.toFixed(1)+' months</div>'+
    '<div class="prog" style="margin:8px 0"><i style="width:'+Math.min(100,months/6*100).toFixed(1)+'%;background:'+(months>=6?'#10b981':months>=3?'#f59e0b':'#ef4444')+'"></i></div>'+
-   '<p class="sub" style="margin:0 2px">'+inr(liquid)+' in bank'+(dt||+NW.fd?' + FDs/RDs ('+inr(dt+(+NW.fd||0))+', can be broken in a day with a small penalty)':'')+' vs '+inr(ess)+'/month spending. '+(months>=6?'✅ You\'re covered.':'Aim for '+inr(target)+'. That\'s <b>'+inr(Math.max(0,target-liquid))+'</b> more.')+(bb?'':' Upload a statement with balances.')+'</p></div>'}
+   '<p class="sub" style="margin:0 2px">'+inr(liquid)+' in bank'+(fdVal()?' + FDs '+inr(fdVal()):'')+(rdVal()?' + RDs '+inr(rdVal()):'')+(+NW.fd?' + other savings '+inr(+NW.fd):'')+(dt?' (FDs/RDs can be broken in a day with a small penalty)':'')+' vs '+inr(ess)+'/month spending. '+(months>=6?'✅ You\'re covered.':'Aim for '+inr(target)+'. That\'s <b>'+inr(Math.max(0,target-liquid))+'</b> more.')+(bb?'':' Upload a statement with balances.')+'</p></div>'}
 
 /* ---------- ask ---------- */
 const MONS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
