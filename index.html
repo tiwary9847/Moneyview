@@ -831,7 +831,8 @@ function detectAccount(head,fname){
   if(!bank&&!last4)return fname.replace(/\.\w+$/,'').slice(0,28);
   return (bank||'Account')+(last4?' ··'+last4:'');
 }
-function linkTransfers(){
+function linkTransfers(){dropAlertDupes();linkTransfers0();linkCardBills()}
+function linkTransfers0(){
   for(const t of TX)t.link=null;
   if(new Set(TX.map(t=>t.acct)).size<2)return;
   const cre=TX.filter(t=>t.type==='credit');const used=new Set();
@@ -1077,6 +1078,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
+  h+=gsyncCard();
   h+=trackCard()+(budgetRows(latestMonth()||'').length?budgetCard():'')+investCard()+healthCard();
   h+='<details class="omore"'+(load('mm.omore')?' open':'')+'><summary>More for this period<small>report, categories, month by month, top places, recent</small></summary><div class="view">';
   h+='<div class="card aibar"><p><b>📊 Monthly report</b><br><span class="sub">One page for the month: save as PDF or share on WhatsApp.</span></p><button class="ibtn" id="repOv">Open report</button></div>';
@@ -1640,8 +1642,11 @@ async function gmailImport(){
         files.push(new File([b64u(a.data)],nm,{type:/\.pdf$/i.test(p.filename)?'application/pdf':'application/octet-stream'}));if(hint)PWHINT[nm]=hint}
       seen.add(id)}
     save('mm.gmailSeen',[...seen].slice(-800));save('mm.gmailLast',Date.now());
-    if(!files.length){st.innerHTML='<span class="ok">✓ No new statements in Gmail since the last check.</span>';return}
-    await handleFiles(files);
+    GTOK={t:tok,exp:Date.now()+55*60000};save('mm.gtok',GTOK);
+    if(files.length)await handleFiles(files);
+    st.innerHTML='<span class="spin"></span>Reading bank alert emails…';let an=0;try{an=await syncAlerts(tok,false)}catch(e){}
+    const st2=$('#status');if(st2)st2.innerHTML='<span class="ok">✓ '+(files.length?files.length+' statement file'+(files.length>1?'s':'')+' read. ':'No new statements. ')+(an?an+' new transaction'+(an>1?'s':'')+' added from bank alerts.':'Bank alerts are up to date.')+'</span>';
+    return;
   }catch(e){st.innerHTML='<span class="err">✗ '+esc(e.message||String(e))+'</span>'+(/40[13]|invalid_client|idpiframe|origin/i.test(String(e.message))?'<br><button class="btn small" onclick="openGmailSetup()">Check Gmail setup</button>':'')}
 }
 function openGmailSetup(){
@@ -1652,6 +1657,7 @@ function openGmailSetup(){
    '<li>OAuth consent screen (Google Auth Platform) → <b>External</b>, app name Money Map, your email. Under <b>Audience → Test users</b> add <b>tiwary9847@gmail.com</b>. Under <b>Data access</b> add the scope <code>gmail.readonly</code>.</li>'+
    '<li>Clients (Credentials) → Create client → <b>Web application</b>. Under <b>Authorized JavaScript origins</b> add <code>https://tiwary9847.github.io</code>.</li>'+
    '<li>Copy the <b>Client ID</b> (ends with .apps.googleusercontent.com) and paste it below.</li></ol>'+
+   '<p class="sub">After setup, the app also reads your bank alert emails (Axis, IDFC and others) each time you open it, so new spends show up without a statement. Duplicates and transfers between your own accounts are skipped.</p><p class="sub">Want an email for big spends and a daily summary? Use the <a href="https://github.com/tiwary9847/Moneyview/blob/master/MoneyMapAlerts.gs" target="_blank" rel="noopener">Money Map Alerts script</a> (setup steps are at its top).</p>'+
    '<p class="sub">Google will show "app isn\'t verified". That\'s expected for your own app: tap <b>Continue</b>.</p>'+
    '<div class="lab">Client ID</div><input class="inp fld" id="gcid" value="'+esc(GCID)+'" placeholder="1234…apps.googleusercontent.com">'+
    '<div class="more" style="margin-top:16px">'+(GCID?'<button class="ibtn ghost" id="gcidDel">Disconnect</button>':'')+'<button class="ibtn" id="gcidSave">Save &amp; fetch</button></div>');
@@ -1835,7 +1841,7 @@ function importDepHash(){const m=location.hash.match(/dep=([A-Za-z0-9_-]+)/);if(
 /* ---------- statement health: file gaps & card bills ---------- */
 const BANKS=[['hdfc','HDFC'],['axis','Axis'],['\\bsbi\\b|state bank|sbi ?card','SBI'],['idfc','IDFC'],['icici','ICICI'],['kotak','Kotak'],['amex|american express','Amex'],['indusind','IndusInd'],['yes ?bank','Yes Bank'],['rbl','RBL'],['onecard|one card','OneCard'],['au small|au bank','AU']];
 function cardBankOf(s){s=String(s||'').toLowerCase();for(const[r,n]of BANKS)if(new RegExp(r).test(s))return n;return null}
-function fileGaps(){const by={};for(const f of fileList()){if(!f.acct||f.f==='?')continue;(by[f.acct]=by[f.acct]||[]).push(f)}const out=[];
+function fileGaps(){const by={};for(const f of fileList()){if(!f.acct||f.f==='?'||f.f===ALERTF)continue;(by[f.acct]=by[f.acct]||[]).push(f)}const out=[];
   for(const a in by){const L=by[a].slice().sort((x,y)=>x.a-y.a);let end=L[0].b;for(let i=1;i<L.length;i++){const f=L[i];const g=Math.round((+f.a-+end)/864e5);if(g>(isCardAcct(a)?40:15))out.push({a,from:end,to:f.a,days:g});if(f.b>end)end=f.b}}
   for(const a of accounts()){if(isCardAcct(a))continue;const T=TX.filter(t=>t.acct===a&&!t.manual);const D=[...new Set(T.map(t=>+t.date))].sort((x,y)=>x-y);if(D.length<2)continue;
     const perMonth=T.length/Math.max(1,(D[D.length-1]-D[0])/(30*864e5));if(perMonth<10)continue;
@@ -2029,6 +2035,78 @@ function monthChips(){const el=$('#mchips');if(!el)return;const ms=allMonths();i
 let countedUp=false;
 function countUp(){if(countedUp)return;countedUp=true;const el=document.querySelector('#v-overview .hero .big');if(!el||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const txt=el.textContent;const target=+txt.replace(/[^\d]/g,'');if(!target)return;const neg=txt.includes('−');const t0=performance.now(),D=700;
   const step=t=>{const p=Math.min(1,(t-t0)/D),e=1-Math.pow(1-p,3);el.textContent=inr((neg?-1:1)*Math.round(target*e));if(p<1)requestAnimationFrame(step);else el.textContent=txt};requestAnimationFrame(step)}
+
+/* ---------- Gmail transaction alerts (live sync) ---------- */
+const ALERTF='Gmail alerts';
+const isAlert=t=>t.file===ALERTF;
+const AQ='{from:alerts@axis.bank.in from:axisbank.com from:idfcfirstbank.com from:hdfcbank.net from:hdfcbank.bank.in from:icicibank.com from:sbi.co.in from:kotak.com} {debited credited spent "transaction alert" "debit alert"} -subject:statement -has:attachment';
+let GTOK=load('mm.gtok');
+async function gTok(interactive){if(GTOK&&GTOK.exp>Date.now()+60000)return GTOK.t;if(!interactive)return null;const t=await gmailToken();GTOK={t,exp:Date.now()+55*60000};save('mm.gtok',GTOK);return t}
+function mailText(m){const parts=gParts(m.payload);let tx='';const dec=q=>{try{return new TextDecoder().decode(b64u(q.body.data))}catch(e){return ''}};
+  for(const q of parts)if(q.body&&q.body.data&&/text\/plain/.test(q.mimeType||''))tx+=' '+dec(q);
+  if(!tx.trim())for(const q of parts)if(q.body&&q.body.data&&/text\/html/.test(q.mimeType||''))tx+=' '+dec(q);
+  return tx.replace(/<\/(td|th|p|div|tr|li)>/gi,' ').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ')}
+const aAmt=s=>parseFloat(String(s).replace(/,/g,''));
+function aDate(s,fb){let m=String(s||'').match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1])}
+  m=String(s||'').match(/(\d{1,2})[ \-]([A-Za-z]{3})[A-Za-z]*[ \-,]+(\d{4})/);if(m){const i=MONS.indexOf(m[2].toLowerCase());if(i>=0)return new Date(+m[3],i,+m[1])}
+  const d=new Date(fb);d.setHours(0,0,0,0);return d}
+const AMT='(?:INR|Rs\\.?|₹)\\s*([\\d,]+(?:\\.\\d+)?)';
+function parseAlert(subj,txt,ts,from){const T=(subj||'')+' | '+(txt||'');const src=(from||'')+' '+T;let m;
+  const bank=/axis/i.test(src)?'Axis Bank':/idfc/i.test(src)?'IDFC First':/hdfc/i.test(src)?'HDFC Bank':/icici/i.test(src)?'ICICI Bank':/\bsbi\b|state bank/i.test(src)?'SBI':/kotak/i.test(src)?'Kotak':null;
+  if(!bank)return null;
+  if(/\botp\b|one time password|statement|offer|pre-?approved|reward points|limit increase/i.test(subj)&&!/debited|credited|spent/i.test(subj))return null;
+  const ok=a=>a&&a.amount>0&&isFinite(a.amount)?a:null;
+  // credit card spend
+  if((m=T.match(new RegExp(AMT+'\\s*(?:was\\s+|has been\\s+)?spent\\s+(?:using|on)\\s+(?:your\\s+)?[\\w\\s]*?credit\\s*card(?:\\s+(?:no\\.?|number|ending))?\\s*[X*x]*\\s*(\\d{4})(?:\\s+at\\s+(.+?)\\s+on\\s+([^.|]+?)(?:\\.|\\s+at\\s))?','i')))){
+    let mer=m[3];if(!mer){const mm=T.match(/Merchant\s+Name:?\s*(.+?)\s+(?:Axis Bank Credit Card|Credit Card No|Card No|Date)/i);if(mm)mer=mm[1]}
+    const dm=T.match(/Date\s*&\s*Time:?\s*([\d\-\/]+)/i);
+    return ok({kind:'card',bank,last4:m[2],type:'debit',amount:aAmt(m[1]),desc:((mer||'').trim()||bank+' card spend'),date:aDate(m[4]||(dm&&dm[1]),ts)})}
+  // Axis-style summary: Amount Debited / Credited
+  if((m=T.match(new RegExp('Amount\\s+(Debited|Credited):?\\s*'+AMT,'i')))){
+    const ac=T.match(/Account\s+(?:Number|No\.?):?\s*[X*x]*(\d{3,4})/i);const dt=T.match(/Date\s*&\s*Time:?\s*([\d\-\/]+)/i);const inf=T.match(/Transaction\s+Info:?\s*(.+?)\s+(?:If this|Always open|Regards|Feel free|Not you|In case)/i);
+    return ok({kind:'bank',bank,last4:ac&&ac[1],type:/deb/i.test(m[1])?'debit':'credit',amount:aAmt(m[2]),desc:(inf?inf[1]:bank+' '+m[1].toLowerCase()).trim(),date:aDate(dt&&dt[1],ts)})}
+  // generic: A/c XX1234 has been debited with/by INR 100 on ... by/towards ...
+  if((m=T.match(new RegExp('A\\/?c(?:count)?\\.?\\s*(?:no\\.?|number)?\\s*[X*x]*(\\d{3,4})\\s+(?:has been|is|was)\\s+(debited|credited)\\s+(?:with|by|for)\\s+'+AMT+'\\s*(?:on\\s+([\\d\\-\\/]+[^.|]*?))?(?:\\s+(?:by|towards|via|through|from|to|info:?)\\s+(.+?))?(?:\\.\\s+[A-Z][a-z]|\\.\\s*$|\\.?\\s+To check|\\s+New balance|\\s+Avl|\\s+Available|\\s+\\|)','i')))){
+    const nb=T.match(new RegExp('(?:New|Available|Avl\\.?)\\s+bal(?:ance)?\\.?\\s*(?:is|:)?\\s*'+AMT,'i'));
+    return ok({kind:'bank',bank,last4:m[1],type:/deb/i.test(m[2])?'debit':'credit',amount:aAmt(m[3]),desc:(m[5]||bank+' '+m[2].toLowerCase()).trim(),date:aDate(m[4],ts),bal:nb?aAmt(nb[1]):undefined})}
+  return null}
+function alertAcct(a){const A=accounts();if(a.kind==='card')return A.find(x=>isCardAcct(x)&&a.last4&&x.endsWith(a.last4))||(a.bank.replace(/ Bank$/,'')+' Card ··'+(a.last4||'0000'));
+  return (a.last4&&A.find(x=>!isCardAcct(x)&&x.endsWith(a.last4)))||(a.bank+(a.last4?' ··'+a.last4:''))}
+function addAlerts(L){let n=0;const used=new Set();
+  for(const a of L){const id='gm:'+a.mid;if(seen.has(id)||DEL.has(id))continue;const acct=alertAcct(a);
+    const dup=TX.find(t=>!isAlert(t)&&!used.has(t.id)&&t.acct===acct&&t.type===a.type&&Math.abs(t.amount-a.amount)<0.6&&Math.abs(+t.date-+a.date)<=2*864e5);
+    if(dup){used.add(dup.id);continue}
+    const merchant=merchantOf(a.desc);const t={id,date:a.date,desc:a.desc,alt:'',amount:Math.round(a.amount*100)/100,type:a.type,bal:a.bal,merchant,mkey:mkeyOf(merchant)||'unknown',file:ALERTF,acct,seq:++SEQ};
+    categorize(t);TX.push(t);seen.add(id);n++}
+  if(n){if(!files.includes(ALERTF))files.push(ALERTF);FILEUP[ALERTF]=Date.now();save('mm.fileUp',FILEUP)}
+  return n}
+function dropAlertDupes(){const A=TX.filter(isAlert);if(!A.length)return 0;const used=new Set(),drop=new Set();
+  for(const a of A){const m=TX.find(t=>!isAlert(t)&&!used.has(t.id)&&t.acct===a.acct&&t.type===a.type&&Math.abs(t.amount-a.amount)<0.6&&Math.abs(+t.date-+a.date)<=2*864e5);if(m){used.add(m.id);drop.add(a.id)}}
+  if(drop.size)TX=TX.filter(t=>!drop.has(t.id));return drop.size}
+function linkCardBills(){const cards=[...new Set(TX.map(t=>t.acct))].filter(isCardAcct);if(!cards.length)return;
+  for(const d of TX){if(d.type!=='debit'||d.link||d.src==='you'||isCardAcct(d.acct)||d.cat!=='Credit Card Bill')continue;const s=d.desc+' '+(d.alt||'');
+    const dg=(s.match(/(?:x{2,}\s*|\*{2,}\s*|ending\s*|\.\.)(\d{2,4})\b/i)||[])[1];const bk=/cred club|\bcred\b/i.test(s)?null:cardBankOf(s);
+    const c=cards.find(a=>{const ad=(a.match(/(\d{4})$/)||[])[1]||'';if(dg)return ad.slice(-2)===dg.slice(-2);return bk&&cardBankOf(a)===bk});if(!c)continue;
+    const first=Math.min(...TX.filter(t=>t.acct===c).map(t=>+t.date));if(first<=+d.date-25*864e5){d.cat='Self Transfer';d.src='link'}}}
+let alertBusy=false;
+async function syncAlerts(tok,quiet){if(alertBusy)return 0;alertBusy=true;
+  try{const last=load('mm.alertLast');const days=last?Math.min(90,Math.ceil((Date.now()-last)/864e5)+2):60;
+    const aseen=new Set(load('mm.alertSeen')||[]);let ids=[],pt='';
+    do{const r=await gget('messages?maxResults=100&q='+encodeURIComponent(AQ+' newer_than:'+days+'d')+(pt?'&pageToken='+pt:''),tok);ids=ids.concat((r.messages||[]).map(m=>m.id));pt=r.nextPageToken||''}while(pt&&ids.length<600);
+    ids=ids.filter(id=>!aseen.has(id));const got=[];
+    for(let i=0;i<ids.length;i+=8){const chunk=ids.slice(i,i+8);if(!quiet){const st=$('#status');if(st)st.innerHTML='<span class="spin"></span>Reading bank alerts '+Math.min(i+8,ids.length)+'/'+ids.length+'…'}
+      const R=await Promise.all(chunk.map(id=>gget('messages/'+id+'?format=full',tok).catch(()=>null)));
+      R.forEach((m,j)=>{if(!m)return;const H=n=>((m.payload.headers||[]).find(h=>h.name.toLowerCase()===n)||{}).value||'';const a=parseAlert(H('subject'),mailText(m),+m.internalDate,H('from'));if(a){a.mid=m.id;got.push(a)}aseen.add(chunk[j])})}
+    const n=addAlerts(got);save('mm.alertSeen',[...aseen].slice(-4000));save('mm.alertLast',Date.now());
+    if(n)afterDataChange();else render();
+    return n}finally{alertBusy=false}}
+async function gmailSyncNow(interactive){if(inArtifact()){toast('Gmail sync works in the installed phone app (tiwary9847.github.io/Moneyview).');return}
+  if(!GCID){openGmailSetup();return}
+  try{const tok=await gTok(interactive);if(!tok)return;const n=await syncAlerts(tok,!interactive);toast(n?'Added '+n+' new transaction'+(n>1?'s':'')+' from bank alerts.':'Up to date. No new bank alerts.')}
+  catch(e){GTOK=null;save('mm.gtok',null);if(interactive)toast('Gmail sync failed: '+(e.message||e))}}
+function gsyncCard(){if(!GCID||inArtifact())return '';const last=load('mm.alertLast');const age=last?Date.now()-last:1e12;if(age<3*3600e3)return '';
+  return '<div class="card" id="gsyncCard" style="display:flex;align-items:center;gap:12px;padding:12px 14px"><div style="flex:1;min-width:0"><b style="font-size:14px">Bank alerts in Gmail</b><div class="sub" style="font-size:12.5px">'+(last?'Synced '+daysAgo(last):'Not synced yet')+'</div></div><button class="ibtn" id="gsyncBtn" style="padding:8px 14px">Sync</button></div>'}
+function autoSync(){if(!GCID||inArtifact()||!TX.length)return;const last=load('mm.alertLast');if(last&&Date.now()-last<15*60e3)return;if(GTOK&&GTOK.exp>Date.now()+60000)gmailSyncNow(false)}
 
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
@@ -2514,7 +2592,7 @@ $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#unlock').click()}
 $('#demo').onclick=()=>{const tx=parseTable(demoRows());tx.acct='Sample Bank ··0000';const n=addTx(tx,'Sample statement');if(n)files.push('Sample statement');view.showUpload=false;toast('Loaded '+tx.length+' sample transactions (made-up data)');go('overview')};
 $('#addBtn').onclick=()=>{view.showUpload=true;$('#status').innerHTML='';render();window.scrollTo({top:0,behavior:'smooth'})};
 $('#gmailBtn').onclick=gmailImport;
-document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('#exEdit,#tagUnclear,#subRev,#yoyUp,#editIns,#wkShare,#taxRem');if(!x)return;if(x.id==='exEdit')openExLimit();else if(x.id==='editIns')openIns();else if(x.id==='wkShare')shareWeekly();else if(x.id==='taxRem')saveTaxReminder();else if(x.id==='subRev')openSubsReview();else if(x.id==='yoyUp'){view.showUpload=true;go('overview');window.scrollTo({top:0})}else openReview()});$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gsyncBtn')){gmailSyncNow(true);return}const x=e.target.closest&&e.target.closest('#exEdit,#tagUnclear,#subRev,#yoyUp,#editIns,#wkShare,#taxRem');if(!x)return;if(x.id==='exEdit')openExLimit();else if(x.id==='editIns')openIns();else if(x.id==='wkShare')shareWeekly();else if(x.id==='taxRem')saveTaxReminder();else if(x.id==='subRev')openSubsReview();else if(x.id==='yoyUp'){view.showUpload=true;go('overview');window.scrollTo({top:0})}else openReview()});$('#manageBtn').onclick=()=>{if(!TX.length){toast('No statements loaded yet.');return}openManage()};
 $('#closeUp').onclick=()=>{view.showUpload=false;locked=[];unreadable=[];$('#pwbox').hidden=true;render()};
 $('#month').onchange=e=>{view.month=e.target.value;view.limit=80;render()};
 document.querySelectorAll('.nav,.tabbar button').forEach(b=>b.onclick=()=>go(b.dataset.v,b.dataset.v==='transactions'?{mkey:null,cat:'all'}:null));
@@ -2529,6 +2607,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 {const h=location.hash.slice(1);if(VIEWS[h])view.v=h}
 importDepHash();
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
+setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
 render();
 if(!lockScreen()&&TX.length)setTimeout(invAlert,250);
