@@ -2126,8 +2126,8 @@ function openBudgetMail(){const c=budgetMailCfg();
   $('#bmCopy').onclick=async()=>{try{await navigator.clipboard.writeText(c.text);toast('Copied. Paste them into the script.')}catch(e){toast('Select the lines and copy them.')}}}
 /* ---------- Monthly plan (planned expenses & investments vs actual) ---------- */
 const PLAN_DEF=[
- {n:'Rent',a:15000,k:'exp',c:'Rent & Housing',w:'rent'},
- {n:'Home',a:4000,k:'exp',c:'',w:''},
+ {n:'Rent',a:15000,k:'exp',c:'Rent & Housing',w:'rent,nujhat'},
+ {n:'Parents (home)',a:4000,k:'exp',c:'Parents & Family',w:''},
  {n:'Food + misc',a:10000,k:'exp',c:'*',w:''},
  {n:'Loan',a:11000,k:'exp',c:'EMI & Loans',w:''},
  {n:'Electricity',a:1600,k:'exp',c:'Bills & Utilities',w:'power,electric,bijli,uppcl,pvvnl,npcl,bses,tata power,discom'},
@@ -2691,6 +2691,8 @@ $('#scrim').onclick=closeSheet;$('#shClose').onclick=closeSheet;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 {const h=location.hash.slice(1);if(VIEWS[h])view.v=h}
 importDepHash();
+if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/630650976034/Nujhat Pravin /UPI/State'));if(!userRules[k]){userRules[k]='Rent & Housing';save('mm.rules.v1',userRules)}
+  PLAN.forEach(x=>{if(/^rent$/i.test(x.n)&&!/nujhat/i.test(x.w||''))x.w=((x.w||'')+',nujhat').replace(/^,/,'');if(/^home$/i.test(x.n)&&!x.c&&!x.w){x.n='Parents (home)';x.c='Parents & Family'}});save('mm.plan.v1',PLAN);save('mm.mig.rent1',1)}
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
