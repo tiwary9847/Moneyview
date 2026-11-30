@@ -508,7 +508,8 @@ const CATS={
  'Refunds & Cashback':{c:'#14b8a6',e:'↩️',inc:1},
  'Investment Returns':{c:'#4d7c0f',e:'📊',inc:1},
  'Interest & Dividends':{c:'#65a30d',e:'💰',inc:1},
- 'Money Received':{c:'#2563eb',e:'📥',inc:1}
+ 'Money Received':{c:'#2563eb',e:'📥',inc:1},
+ 'Tax Refund':{c:'#0f766e',e:'🧾',inc:1}
 };
 const OUT_CATS=Object.keys(CATS).filter(k=>!CATS[k].inc);
 const IN_CATS=Object.keys(CATS).filter(k=>CATS[k].inc||CATS[k].neutral);
@@ -538,6 +539,7 @@ const RULES=[
 const INCOME_RULES=[
  ['Salary',['salary','payroll','sal','sal pay','wages','stipend','bonus']],
  ['Self Transfer',['self transfer','to self','own account','own a/c','sweep']],
+ ['Tax Refund',['itdtax refund','itd tax refund','income tax refund','it refund','tax refund','cpc refund','itdtax']],
  ['Refunds & Cashback',['payouts','refund','reversal','rev','cashback','cash back','reward','chargeback','rfnd','returned']],
  ['Investment Returns',['bse clearing','indian clearing','nse clearing','groww','growwinv','zerodha','upstox','redemption','mutual fund','kfintech','cams']],
  ['Interest & Dividends',['ach-cr','ach cr','nach-cr','interest','int.pd','int pd','int.coll','int cr','dividend','div']]
@@ -1070,7 +1072,7 @@ function periodLabelAll(m){return m.length?ymLabel(m[0])+(m.length>1?' – '+ymL
 
 /* ---------- overview ---------- */
 function renderOverview(){
-  const P=TX.filter(inPeriod);const S=stats(P);const net=S.inS-S.out;
+  const P=TX.filter(inPeriod);const S=stats(P);S.inv+=depFlows().filter(inPeriod).reduce((a,t)=>a+t.amount,0);const net=S.inS-S.out;
   const cats=groupBy(S.spendTx,t=>t.cat);
   const uncAll=TX.filter(t=>t.src==='default');
   let h='';
@@ -1319,18 +1321,18 @@ function bankBalance(){let s=0,n=0,asOf=null;for(const a of accounts()){if(isCar
 function forecast(){
   const now=new Date();const m=cyc(now);const T=TX.filter(t=>cyc(t.date)===m);if(!T.length)return null;
   const last=lastDataDate();if(cyc(last)!==m)return null;const B=cycBounds(m);
-  const spent=T.filter(isSpend).reduce((a,t)=>a+t.amount,0);
+  const spent=T.filter(isSpend).reduce((a,t)=>a+t.amount-splitShare(t),0);
   const left=Math.max(0,Math.round((+B.e-+last)/864e5));
   const rec=recurringAll();const recKeys=new Set(rec.map(r=>r.key.split('|')[0]));
   const prev=[...new Set(TX.map(t=>cyc(t.date)))].sort().filter(x=>x<m);const full=prev.length>=3?prev.slice(1):prev;
-  const varSpend=TX.filter(t=>full.includes(cyc(t.date))&&isSpend(t)&&!recKeys.has(t.type+':'+t.mkey)).reduce((a,t)=>a+t.amount,0);
+  const varSpend=TX.filter(t=>full.includes(cyc(t.date))&&isSpend(t)&&!recKeys.has(t.type+':'+t.mkey)).reduce((a,t)=>a+t.amount-splitShare(t),0);
   const daysFull=full.reduce((a,x)=>{const b=cycBounds(x);return a+Math.round((+b.e-+b.s)/864e5)+1},0)||30;
   const daily=varSpend/daysFull;
   const due=rec.filter(r=>r.type==='debit'&&isSpend(r.t)).map(r=>({r,d:nextDate(r,last)}))
   .filter(x=>+x.d>+last&&+x.d<=+B.e+864e5);
   const dueS=due.reduce((a,x)=>a+x.r.avg,0);
   const fc=spent+dueS+daily*left;
-  const prevAvg=full.length?full.reduce((a,x)=>a+TX.filter(t=>cyc(t.date)===x&&isSpend(t)).reduce((p,t)=>p+t.amount,0),0)/full.length:0;
+  const prevAvg=full.length?full.reduce((a,x)=>a+TX.filter(t=>cyc(t.date)===x&&isSpend(t)).reduce((p,t)=>p+t.amount-splitShare(t),0),0)/full.length:0;
   return{m,spent,fc,left,daily,due,dueS,prevAvg,end:B.e};
 }
 
@@ -2314,10 +2316,10 @@ let budgets=load('mm.budget.v1')||{};
 const TOTAL='__total';
 const sgn=t=>t.type==='credit'?t.amount:-t.amount;
 const latestMonth=()=>{const m=allMonths();return view.month!=='all'?view.month:m[m.length-1]};
-function avgMonthly(cat){let ms=allMonths();if(!ms.length)return 0;if(ms.length>=3)ms=ms.slice(1,-1);const M=new Set(ms);return SC().filter(t=>M.has(pm(t))&&isSpend(t)&&(cat===TOTAL||t.cat===cat)).reduce((a,t)=>a+t.amount,0)/ms.length}
+function avgMonthly(cat){let ms=allMonths();if(!ms.length)return 0;if(ms.length>=3)ms=ms.slice(1,-1);const M=new Set(ms);return SC().filter(t=>M.has(pm(t))&&isSpend(t)&&(cat===TOTAL||t.cat===cat)).reduce((a,t)=>a+t.amount-splitShare(t),0)/ms.length}
 function budgetRows(m){
   const T=SC().filter(t=>pm(t)===m&&isSpend(t));const rows=[];
-  for(const k in budgets){if(!(budgets[k]>0))continue;const s=(k===TOTAL?T:T.filter(t=>t.cat===k)).reduce((a,t)=>a+t.amount,0);rows.push({k,b:budgets[k],s,p:s/budgets[k]})}
+  for(const k in budgets){if(!(budgets[k]>0))continue;const s=(k===TOTAL?T:T.filter(t=>t.cat===k)).reduce((a,t)=>a+t.amount-splitShare(t),0);rows.push({k,b:budgets[k],s,p:s/budgets[k]})}
   {const P=budPace(m);if(P.live&&P.done>=5)rows.forEach(r=>r.proj=r.s/P.done*P.len)}
   return rows.sort((a,b)=>(b.k===TOTAL)-(a.k===TOTAL)||b.p-a.p);
 }
