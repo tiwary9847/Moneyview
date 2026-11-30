@@ -2110,6 +2110,19 @@ function gsyncCard(){if(!GCID||inArtifact())return '';const last=load('mm.alertL
   return '<div class="card" id="gsyncCard" style="display:flex;align-items:center;gap:12px;padding:12px 14px"><div style="flex:1;min-width:0"><b style="font-size:14px">Bank alerts in Gmail</b><div class="sub" style="font-size:12.5px">'+(last?'Synced '+daysAgo(last):'Not synced yet')+'</div></div><button class="ibtn" id="gsyncBtn" style="padding:8px 14px">Sync</button></div>'}
 function autoSync(){if(!GCID||inArtifact())return;const last=load('mm.alertLast');if(last&&Date.now()-last<15*60e3&&TX.some(isAlert))return;if(GTOK&&GTOK.exp>Date.now()+60000)gmailSyncNow(false)}
 
+function budgetMailCfg(){const tot=budgets[TOTAL]>0?Math.round(budgets[TOTAL]):Math.round(avgMonthly(TOTAL)/1000)*1000;
+  let day=1;if(view.cycle){const D=cycleAnchors().filter(x=>x<=Date.now()).slice(-3).map(x=>new Date(x).getDate());if(D.length)day=D.some(d=>d>=20)&&D.some(d=>d<=5)?Math.min(...D.filter(d=>d>=20)):Math.min(...D)}
+  return {tot,day,set:budgets[TOTAL]>0,text:'const BUDGET = '+tot+';\nconst CYCLE_DAY = '+day+';'}}
+function openBudgetMail(){const c=budgetMailCfg();
+  openSheet('<div class="dhead"><h2>📧 Budget email alerts</h2><div class="sub">Your Google account emails you when you pass 80% and 100% of your budget, and when your spending pace says you\'ll go over.</div></div>'+
+   (c.set?'':'<p class="sub neg">You haven\'t set a total budget, so this uses your monthly average of '+inr(c.tot)+'. Set a total budget first to use your own number.</p>')+
+   '<ol style="padding-left:20px;line-height:1.55;font-size:14px"><li>Open the <a href="https://github.com/tiwary9847/Moneyview/blob/master/MoneyMapAlerts.gs" target="_blank" rel="noopener" style="color:var(--acc);font-weight:600">Money Map Alerts script</a> and set it up once at script.google.com (steps are at its top).</li>'+
+   '<li>In the script, replace the <b>BUDGET</b> and <b>CYCLE_DAY</b> lines with these:</li></ol>'+
+   '<pre class="inp" style="white-space:pre-wrap;font-size:13px;padding:10px">'+esc(c.text)+'</pre>'+
+   '<p style="font-size:14px;margin:8px 0 0">3. Save, then run <b>setup</b> again.</p>'+
+   '<p class="sub">It counts spends from your bank alert emails. Investments and transfers between your own accounts are left out. Payments without an alert email (some UPI and card spends) are missed, so the app\'s number can be a little higher.</p>'+
+   '<div class="more" style="margin-top:14px"><button class="ibtn" id="bmCopy">Copy these lines</button></div>');
+  $('#bmCopy').onclick=async()=>{try{await navigator.clipboard.writeText(c.text);toast('Copied. Paste them into the script.')}catch(e){toast('Select the lines and copy them.')}}}
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -2408,11 +2421,12 @@ function openBudgets(){
   const r500=n=>Math.max(500,Math.ceil(n/500)*500);
   const line=k=>'<div class="binp"><span>'+(k===TOTAL?'<b>💰 Total spending</b>':esc(C(k).e+' '+k))+'<small>'+(avg[k]?'avg '+inr(avg[k])+'/month':'no spending yet')+'</small></span><input type="number" inputmode="numeric" min="0" step="100" data-bk="'+esc(k)+'" value="'+(budgets[k]||'')+'" placeholder="No limit"></div>';
   let h='<div class="dhead"><h2>Monthly budgets</h2><div class="sub">Leave blank for no limit. You\'ll see a warning at 80% and when you go over.</div></div>';
-  h+='<div class="more" style="margin:0 0 8px"><button class="ibtn soft" id="bSuggest">✨ Fill from my average</button> <button class="ibtn soft" id="bExtras">🧭 Split my '+inr(exLimit())+' extras limit</button></div>';
+  h+='<div class="more" style="margin:0 0 8px"><button class="ibtn soft" id="bSuggest">✨ Fill from my average</button> <button class="ibtn soft" id="bExtras">🧭 Split my '+inr(exLimit())+' extras limit</button> <button class="ibtn soft" id="bMail">📧 Email alerts</button></div>';
   h+=line(TOTAL)+cats.filter(k=>avg[k]>0).map(line).join('')+'<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Other categories</summary>'+cats.filter(k=>!(avg[k]>0)).map(line).join('')+'</details>';
   h+='<div class="more" style="display:flex;gap:8px;justify-content:center;margin-top:14px"><button class="ibtn" id="bSave">Save budgets</button><button class="ibtn ghost" id="bClear">Clear all</button></div>';
   openSheet(h);
   $('#bSuggest').onclick=()=>$('#shbody').querySelectorAll('[data-bk]').forEach(i=>{const a=avg[i.dataset.bk];if(a>0&&!i.value)i.value=r500(a)});
+  $('#bMail').onclick=openBudgetMail;
   $('#bExtras').onclick=()=>{const X=splitExtras();if(!Object.keys(X).length){toast('No extras spending yet to split.');return}$('#shbody').querySelectorAll('[data-bk]').forEach(i=>{if(X[i.dataset.bk])i.value=X[i.dataset.bk]});$('#shbody').querySelectorAll('details').forEach(d=>d.open=true);toast('Filled the extras categories. Adjust and Save.')};
   $('#bSave').onclick=()=>{budgets={};$('#shbody').querySelectorAll('[data-bk]').forEach(i=>{const v=parseFloat(i.value);if(v>0)budgets[i.dataset.bk]=v});save('mm.budget.v1',budgets);closeSheet();render();toast(Object.keys(budgets).length?'Budgets saved.':'Budgets cleared.')};
   $('#bClear').onclick=()=>{budgets={};save('mm.budget.v1',budgets);closeSheet();render();toast('Budgets cleared.')};
