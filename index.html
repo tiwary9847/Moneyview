@@ -803,7 +803,7 @@ function personalCat(t){const s=t.desc+' '+t.merchant;
   if(/raushan\s*kumar/i.test(s))return 'Parents & Family';
   return null}
 function categorize(t){
-  const key=t.type+':'+t.mkey;
+  const key=t.type+':'+t.mkey;if(typeof TXC!=='undefined'&&TXC[t.id]){t.cat=TXC[t.id];t.src='you';return}
   if(t.acct&&isCardAcct(t.acct)&&t.type==='credit'&&/payment|thank you|received|autopay|bbps/i.test(t.desc)){t.cat='Self Transfer';t.src='rule';return}
   {const pc=personalCat(t);if(pc){t.cat=pc;t.src='rule';return}}
   if(userRules[key]){t.cat=userRules[key];t.src='you';return}
@@ -1080,7 +1080,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
-  h+=gsyncCard();
+  h+=gsyncCard()+reportReadyCard()+needsLookCard()+salaryChkCard();
   h+=trackCard()+(budgetRows(latestMonth()||'').length?budgetCard():'')+investCard()+healthCard();
   h+='<details class="omore"'+(load('mm.omore')?' open':'')+'><summary>More for this period<small>report, categories, month by month, top places, recent</small></summary><div class="view">';
   h+='<div class="card aibar"><p><b>📊 Monthly report</b><br><span class="sub">One page for the month: save as PDF or share on WhatsApp.</span></p><button class="ibtn" id="repOv">Open report</button></div>';
@@ -1225,7 +1225,7 @@ function renderInsights(){
   // weekday
   const wk=Array(7).fill(0);for(const t of S.spendTx)wk[t.date.getDay()]+=t.amount;const wmx=Math.max(...wk,1);const order=[1,2,3,4,5,6,0];
   const big=S.spendTx.slice().sort((a,b)=>b.amount-a.amount).slice(0,5);
-  let h=askCard()+weeklyCard()+'<div class="g2"><div class="card"><div class="chead"><h3>Highlights</h3><span class="sub">'+esc(periodLabel())+'</span></div><div class="ins">'+(L.join('')||'<p class="empty">Not enough data yet.</p>')+'</div></div><div class="stack">';
+  let h=askCard()+weeklyCard()+leaksCard()+'<div class="g2"><div class="card"><div class="chead"><h3>Highlights</h3><span class="sub">'+esc(periodLabel())+'</span></div><div class="ins">'+(L.join('')||'<p class="empty">Not enough data yet.</p>')+'</div></div><div class="stack">';
   h+='<div class="card"><div class="chead"><h3>How you pay</h3></div>'+meth.map((g,i)=>'<div class="mrow" style="grid-template-columns:120px 1fr"><span>'+esc(g.k)+'</span><div class="br"><i style="width:'+(g.s/meth[0].s*70).toFixed(1)+'%;background:'+MCOL[i%MCOL.length]+'"></i><small class="num">'+inr(g.s)+' · '+g.n+' · '+(mt?Math.round(g.s/mt*100):0)+'%</small></div></div>').join('')+'</div>';
   h+='<div class="card"><div class="chead"><h3>Spending by weekday</h3></div><div class="wk">'+order.map(d=>'<div><b class="num">'+(wk[d]?inr(wk[d]).replace('₹',''):'')+'</b><i style="height:'+Math.max(3,wk[d]/wmx*100).toFixed(1)+'%"></i>'+WD[d]+'</div>').join('')+'</div></div></div></div>';
   h+='<div class="g2"><div class="card"><div class="chead"><h3>Biggest expenses</h3></div>'+(big.map(txRow).join('')||'<p class="empty">None.</p>')+'</div>';
@@ -1485,7 +1485,7 @@ function forecastCard(){
 }
 function renderPlan(){
   snapNW();
-  let h=planCard()+forecastCard()+upcomingCard()+billsCalCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+nwTrendCard()+insuranceCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+taxYearCard()+'<div class="g2">'+depositCard()+returnsCard()+'</div>';
+  let h=planCard()+planCheckCard()+'<div class="g2">'+cardLimitCard()+yearlyCard()+'</div>'+forecastCard()+upcomingCard()+billsCalCard()+'<div class="g2">'+homeCard()+netWorthCard()+'</div><div class="g2">'+nwTrendCard()+insuranceCard()+'</div><div class="g2">'+goalsCard()+emergencyCard()+'</div><div class="g2">'+taxCard()+(loanCard()||'<div></div>')+'</div>'+taxYearCard()+'<div class="g2">'+depositCard()+returnsCard()+'</div>';
   $('#v-plan').innerHTML=h;wire($('#v-plan'));
   $('#planEdit').onclick=openPlan;
   $('#editTax').onclick=openTax;$('#addGoal').onclick=()=>openGoal(null);$('#v-plan').querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>openGoal(b.dataset.goal));
@@ -2192,6 +2192,109 @@ function openPlan(){const cats=OUT_CATS.filter(c=>c!=='Self Transfer');
   $('#pReset').onclick=()=>{if(!confirmInline($('#pReset'),'Tap again to reset'))return;PLAN=PLAN_DEF.map(x=>Object.assign({},x));save('mm.plan.v1',PLAN);closeSheet();render();toast('Plan reset.')}}
 function confirmInline(btn,msg){if(btn.dataset.ok)return true;btn.dataset.ok=1;const t=btn.textContent;btn.textContent=msg;setTimeout(()=>{btn.textContent=t;delete btn.dataset.ok},3000);return false}
 
+/* ---------- Feature set 6: checklist, plan check-up, leaks, yearly fund, cash, card limits, needs-a-look, monthly report ---------- */
+let TXC=load('mm.txcat')||{};
+function setTxCat(id,cat){TXC[id]=cat;save('mm.txcat',TXC);const t=TX.find(x=>x.id===id);if(t){t.cat=cat;t.src='you'}}
+const curCyc=()=>cyc(new Date());
+const MON_N=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* 1. Salary-day checklist */
+function chkState(){const m=curCyc();if(!PLAN.length||!TX.length)return null;const B=cycBounds(m);if(+B.s>Date.now())return null;
+  const A=planActual(m);const man=(load('mm.chk')||{})[m]||[];
+  const L=PLAN.filter(x=>x.c!=='*').map(x=>{const a=A.act[x.id]||0;const tracked=!!(x.c||x.w);const done=man.includes(x.id)||(tracked&&a>=x.a*0.9);return{x,a,done,part:!done&&a>0,tracked}});
+  const day=Math.floor((Date.now()-+B.s)/864e5)+1;return{m,L,done:L.filter(r=>r.done).length,day}}
+function salaryChkCard(){const S=chkState();if(!S||!S.L.length)return '';if(S.done===S.L.length&&S.day>3)return '';if(S.day>20)return '';
+  const pend=S.L.filter(r=>!r.done);
+  return '<div class="card" id="chkCard"><div class="chead"><h3>Salary-day checklist</h3><span class="sub">'+S.done+' of '+S.L.length+' done</span></div>'+
+   '<div class="pbar" style="height:6px;border-radius:4px;background:var(--surface2);overflow:hidden;margin:2px 0 8px"><i style="display:block;height:100%;width:'+(S.done/S.L.length*100).toFixed(1)+'%;background:var(--acc)"></i></div>'+
+   (pend.length?pend.slice(0,6).map(r=>'<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0"><b style="font-size:14px">'+esc(r.x.n)+'</b><br><span class="sub" style="font-size:12.5px">'+(r.part?inr(Math.round(r.a))+' of '+inr(r.x.a)+' paid':inr(r.x.a)+(r.x.k==='inv'?' to invest':' to pay'))+'</span></span><button class="ibtn soft" data-chk="'+esc(r.x.id)+'" style="padding:6px 12px">Mark done</button></div>').join('')+(pend.length>6?'<p class="sub" style="font-size:12.5px;margin:6px 0 0">+ '+(pend.length-6)+' more</p>':''):'<p class="sub">Everything in your plan is paid for this month.</p>')+
+   '<p class="sub" style="font-size:12px;margin:8px 0 0">Lines tick themselves when the payment shows in a statement or bank alert.</p></div>'}
+function markChk(id){const c=load('mm.chk')||{};const m=curCyc();c[m]=(c[m]||[]).concat(id);save('mm.chk',c);render()}
+
+/* 2. Plan check-up */
+function planCheck(){const ms=fullMonths().slice(-3);if(!ms.length||!PLAN.length)return [];const As=ms.map(planActual);const out=[];
+  for(const x of PLAN){if(!(x.c||x.w))continue;const v=As.map(A=>A.act[x.id]||0);const hits=As.reduce((a,A)=>a+(A.hit[x.id]?1:0),0);if(!hits)continue;
+    const avg=v.reduce((a,b)=>a+b,0)/ms.length,d=avg-x.a;if(Math.abs(d)<500)continue;
+    if(x.k==='exp'&&avg>x.a*1.15)out.push({x,avg,kind:'over',t:esc(x.n)+' averages '+inr(Math.round(avg))+' against a plan of '+inr(x.a)+'.'});
+    else if(x.k==='exp'&&avg<x.a*0.6)out.push({x,avg,kind:'under',t:esc(x.n)+' averages only '+inr(Math.round(avg))+' against '+inr(x.a)+'. Part may be paid from another account.'});
+    else if(x.k==='inv'&&avg<x.a*0.85)out.push({x,avg,kind:'short',t:esc(x.n)+' averages '+inr(Math.round(avg))+', short of your '+inr(x.a)+' target.'});
+    else if(x.k==='inv'&&avg>x.a*1.15)out.push({x,avg,kind:'more',t:esc(x.n)+' averages '+inr(Math.round(avg))+', more than the '+inr(x.a)+' planned. Your real savings rate is higher than the plan shows.'})}
+  return out}
+function planCheckCard(){const L=planCheck();const n=fullMonths().slice(-3).length;if(!L.length)return '';
+  return '<div class="card"><div class="chead"><h3>Plan check-up</h3><span class="sub">last '+n+' month'+(n>1?'s':'')+'</span></div>'+L.map(r=>'<div style="padding:9px 0;border-top:1px solid var(--line)"><div style="font-size:14px">'+(r.kind==='over'?'🔺 ':r.kind==='short'?'🔻 ':r.kind==='more'?'💪 ':'🔎 ')+r.t+'</div>'+(r.kind==='over'||r.kind==='more'?'<button class="link" data-pset="'+esc(r.x.id)+'" data-pv="'+Math.round(r.avg/100)*100+'" style="margin-top:4px">Set plan to '+inr(Math.round(r.avg/100)*100)+'</button>':'')+'</div>').join('')+'</div>'}
+function setPlanAmt(id,v){const x=PLAN.find(p=>p.id===id);if(!x)return;x.a=+v;save('mm.plan.v1',PLAN);render();toast(x.n+' plan set to '+inr(+v)+'.')}
+
+/* 3. Small-spend leaks */
+function leaks(){const ms=allMonths();const rows=ms.map(m=>{const T=TX.filter(t=>pm(t)===m&&isSpend(t)&&t.amount<200&&t.cat!=='Credit Card Bill');return{m,n:T.length,s:T.reduce((a,t)=>a+t.amount,0),T}});return rows}
+function leaksCard(){const R=leaks();const full=new Set(fullMonths());const F=R.filter(r=>full.has(r.m));const base=F.length?F:R;if(!base.length)return '';
+  const avg=base.reduce((a,r)=>a+r.s,0)/base.length,avgN=base.reduce((a,r)=>a+r.n,0)/base.length;if(avg<300)return '';
+  const all=R.flatMap(r=>r.T);const top=groupBy(all,t=>t.merchant).slice(0,4);const last=R[R.length-1];
+  return '<div class="card"><div class="chead"><h3>Small spends add up</h3><span class="sub">under ₹200</span></div>'+
+   '<p style="margin:2px 0 8px;font-size:14.5px">About <b>'+Math.round(avgN)+' small payments</b> a month, totalling <b>'+inr(Math.round(avg))+'</b>. That is '+inr(Math.round(avg*12/100)*100)+' a year.</p>'+
+   (last?'<div class="ivrow"><span>'+esc(ymLabel(last.m))+' so far</span><b class="num">'+inr(Math.round(last.s))+' · '+last.n+'×</b></div>':'')+
+   top.map(g=>'<div class="ivrow"><span>'+esc(g.k)+'</span><b class="num">'+inr(Math.round(g.s))+' · '+g.items.length+'×</b></div>').join('')+'</div>'}
+
+/* 4. Yearly costs fund */
+let YRL=load('mm.yearly.v1')||[];
+const YRL_SUG=[['Health insurance renewal',15000],['Bike / car insurance',4000],['Diwali & festivals',20000],['Trip home',10000],['Gadgets & repairs',12000],['Gifts & weddings',10000]];
+function yearlyCard(){const tot=YRL.reduce((a,x)=>a+(+x.a||0),0);const now=new Date();
+  const nxt=YRL.map(x=>{let d=new Date(now.getFullYear(),(+x.m||1)-1,1);if(d<new Date(now.getFullYear(),now.getMonth(),1))d=new Date(now.getFullYear()+1,(+x.m||1)-1,1);return{x,d}}).sort((a,b)=>a.d-b.d);
+  const inPlan=PLAN.some(p=>/yearly costs/i.test(p.n));
+  return '<div class="card"><div class="chead"><h3>Yearly costs fund</h3><button class="link" id="yrEdit">'+(YRL.length?'Edit':'Add costs')+'</button></div>'+
+   (YRL.length?'<p style="margin:2px 0 8px;font-size:14.5px">Set aside <b>'+inr(Math.ceil(tot/12/100)*100)+' a month</b> to cover '+inr(tot)+' of once-a-year costs.</p>'+nxt.slice(0,4).map(r=>'<div class="ivrow"><span>'+esc(r.x.n)+'<small>'+MON_N[r.d.getMonth()]+' '+r.d.getFullYear()+'</small></span><b class="num">'+inr(+r.x.a)+'</b></div>').join('')+(!inPlan?'<div class="more" style="margin-top:8px"><button class="ibtn soft" id="yrPlan">Add '+inr(Math.ceil(tot/12/100)*100)+' to my monthly plan</button></div>':'')
+   :'<p class="sub" style="margin:2px 0 0">Insurance renewals, Diwali, trips home: list them once and the app tells you how much to set aside each month so they don\'t hit one month hard.</p>')+'</div>'}
+function openYearly(){const row=x=>'<div class="yrow" style="display:flex;gap:6px;margin:0 0 8px"><input class="inp fld yn" style="flex:1.6;min-width:0" value="'+esc(x.n)+'" placeholder="What"><input class="inp fld ya" style="flex:1;min-width:0" type="number" inputmode="numeric" value="'+(x.a||'')+'" placeholder="₹"><select class="sel ym" style="flex:0 0 auto">'+MON_N.map((n,i)=>'<option value="'+(i+1)+'"'+(+x.m===i+1?' selected':'')+'>'+n+'</option>').join('')+'</select><button class="ibtn ghost ydel" aria-label="Remove" style="padding:6px 10px">✕</button></div>';
+  const used=new Set(YRL.map(x=>x.n));
+  openSheet('<div class="dhead"><h2>Yearly costs</h2><div class="sub">Costs that come once a year, with the month they usually fall in.</div></div><div id="ylist">'+YRL.map(row).join('')+'</div>'+
+   '<div class="sub" style="font-size:12.5px;margin:6px 0">Tap to add:</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+YRL_SUG.filter(s=>!used.has(s[0])).map(s=>'<button class="ibtn soft ysug" data-n="'+esc(s[0])+'" data-a="'+s[1]+'" style="padding:6px 10px;font-size:13px">+ '+esc(s[0])+'</button>').join('')+'<button class="ibtn soft ysug" data-n="" data-a="" style="padding:6px 10px;font-size:13px">+ Other</button></div>'+
+   '<div class="more" style="margin-top:14px"><button class="ibtn" id="ySave">Save</button></div>');
+  const L=$('#ylist');const wire1=el=>el.querySelector('.ydel').onclick=()=>el.remove();L.querySelectorAll('.yrow').forEach(wire1);
+  $('#shbody').querySelectorAll('.ysug').forEach(b=>b.onclick=()=>{const d=document.createElement('div');d.innerHTML=row({n:b.dataset.n,a:b.dataset.a,m:new Date().getMonth()+2>12?1:new Date().getMonth()+2});const el=d.firstChild;L.appendChild(el);wire1(el);if(b.dataset.n)b.remove();else el.querySelector('.yn').focus()});
+  $('#ySave').onclick=()=>{YRL=[...L.querySelectorAll('.yrow')].map(el=>({n:el.querySelector('.yn').value.trim(),a:Math.round(parseFloat(el.querySelector('.ya').value)||0),m:+el.querySelector('.ym').value})).filter(x=>x.n&&x.a>0);save('mm.yearly.v1',YRL);closeSheet();render();toast('Yearly costs saved.')}}
+function yearlyToPlan(){const tot=YRL.reduce((a,x)=>a+(+x.a||0),0);PLAN.push({id:'p'+Date.now(),n:'Yearly costs fund',a:Math.ceil(tot/12/100)*100,k:'inv',c:'',w:''});save('mm.plan.v1',PLAN);render();toast('Added to your monthly plan.')}
+
+/* 5 & 7. Needs a look (cash withdrawals, unnamed alert entries, unclear payments) */
+const GENERIC=/^(axis bank|idfc first|hdfc bank|icici bank|sbi|kotak)( bank)? (debited|credited|card spend)$/i;
+function needsLook(){return TX.filter(t=>!TXC[t.id]&&t.src!=='you'&&t.type==='debit'&&!C(t.cat).neutral&&(t.cat==='Cash Withdrawal'||GENERIC.test(t.desc.trim())||(t.cat==='Other'&&t.amount>=500))).sort((a,b)=>b.date-a.date)}
+function needsLookCard(){const L=needsLook();if(!L.length)return '';const s=L.reduce((a,t)=>a+t.amount,0);
+  return '<div class="card" style="display:flex;align-items:center;gap:12px;padding:12px 14px"><div style="flex:1;min-width:0"><b style="font-size:14px">🔍 '+L.length+' payment'+(L.length>1?'s':'')+' need'+(L.length>1?'':'s')+' a look</b><div class="sub" style="font-size:12.5px">'+inr(Math.round(s))+' in cash or unnamed payments. Say what they were for.</div></div><button class="ibtn" id="nlOpen" style="padding:8px 14px">Review</button></div>'}
+const QUICK=['Food & Dining','Groceries','Household Help','Parents & Family','Rent & Housing','Shopping','Transport & Fuel','Health & Fitness','Lent to Friends','Other'];
+function openNeedsLook(){const L=needsLook();if(!L.length){closeSheet();toast('Nothing left to look at.');return}
+  const opts='<option value="">What was it for?</option>'+QUICK.map(k=>'<option value="'+esc(k)+'">'+esc(C(k).e+' '+k)+'</option>').join('')+'<option disabled>──────</option>'+Object.keys(CATS).filter(k=>!QUICK.includes(k)).map(k=>'<option value="'+esc(k)+'">'+esc(C(k).e+' '+k)+'</option>').join('');
+  openSheet('<div class="dhead"><h2>Needs a look</h2><div class="sub">Cash withdrawals and payments without a clear name. Your choice applies to that one payment only.</div></div>'+
+   L.slice(0,40).map(t=>'<div class="rv">'+avatar(t.cat)+'<span class="t"><b>'+(t.cat==='Cash Withdrawal'?'💵 Cash '+inr(t.amount):esc(t.desc.slice(0,40)))+'</b><small>'+esc(dShort(t.date))+' · '+esc(shortAcct?shortAcct(t.acct):t.acct)+(t.cat==='Cash Withdrawal'?'':' · '+inr(t.amount))+'</small></span><select class="sel" data-nl="'+esc(t.id)+'">'+opts+'</select></div>').join(''));
+  $('#shbody').querySelectorAll('[data-nl]').forEach(s=>s.onchange=()=>{if(!s.value)return;setTxCat(s.dataset.nl,s.value);linkTransfers();render();openNeedsLook();toast('Saved.')})}
+
+/* 6. Card limit tracking */
+let CARDS=load('mm.cards.v1')||{};
+function cardCycle(acct){const c=CARDS[acct]||{};const day=+c.day||0;const now=new Date();
+  let s;if(day){s=new Date(now.getFullYear(),now.getMonth(),day+1);if(s>now)s=new Date(now.getFullYear(),now.getMonth()-1,day+1)}else s=new Date(now.getFullYear(),now.getMonth(),1);
+  const bill=new Date(s.getFullYear(),s.getMonth()+1,Math.max(1,(day||new Date(s.getFullYear(),s.getMonth()+1,0).getDate())));
+  const T=TX.filter(t=>t.acct===acct&&+t.date>=+s);const spent=T.filter(t=>t.type==='debit').reduce((a,t)=>a+t.amount,0);
+  const back=T.filter(t=>t.type==='credit'&&t.cat!=='Self Transfer').reduce((a,t)=>a+t.amount,0);
+  return{s,bill,used:Math.max(0,spent-back),n:T.length,lim:+c.lim||0}}
+function cardLimitCard(){const cards=accounts().filter(isCardAcct);if(!cards.length)return '';
+  return '<div class="card"><div class="chead"><h3>Credit cards</h3><button class="link" id="cardEdit">Limits</button></div>'+cards.map(a=>{const K=cardCycle(a);const r=K.lim?K.used/K.lim:0;const col=r>0.7?'var(--neg)':r>0.3?'var(--gold)':'var(--acc)';
+    return '<div style="padding:9px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:14.5px">'+esc(a)+'</b><span style="font-size:13.5px"><b>'+inr(Math.round(K.used))+'</b>'+(K.lim?' <span class="sub">of '+inr(K.lim)+'</span>':'')+'</span></div>'+
+     (K.lim?'<div class="pbar" style="height:6px;border-radius:4px;background:var(--surface2);overflow:hidden;margin-top:5px"><i style="display:block;height:100%;width:'+Math.min(100,r*100).toFixed(1)+'%;background:'+col+'"></i></div>':'')+
+     '<div class="sub" style="font-size:12.5px;margin-top:4px">Since '+esc(dShort(K.s))+' · bill around '+esc(dShort(K.bill))+(K.lim?' · '+Math.round(r*100)+'% used'+(r>0.3?' (keep under 30% for a good credit score)':''):' · set a limit to see how much is used')+'</div></div>'}).join('')+'</div>'}
+function openCards(){const cards=accounts().filter(isCardAcct);
+  openSheet('<div class="dhead"><h2>Card limits</h2><div class="sub">Your credit limit and the day each month the card bill is made (statement date).</div></div>'+cards.map(a=>{const c=CARDS[a]||{};return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 8px"><b>'+esc(a)+'</b><div style="display:flex;gap:8px;margin-top:6px"><input class="inp fld" data-cl="'+esc(a)+'" type="number" inputmode="numeric" placeholder="Limit ₹" value="'+(c.lim||'')+'"><input class="inp fld" data-cd="'+esc(a)+'" type="number" inputmode="numeric" min="1" max="31" placeholder="Bill day (1–31)" value="'+(c.day||'')+'"></div></div>'}).join('')+'<div class="more" style="margin-top:12px"><button class="ibtn" id="cSave">Save</button></div>');
+  $('#cSave').onclick=()=>{cards.forEach(a=>{const l=parseFloat($('#shbody').querySelector('[data-cl="'+CSS.escape(a)+'"]').value)||0,d=parseInt($('#shbody').querySelector('[data-cd="'+CSS.escape(a)+'"]').value)||0;CARDS[a]={lim:l,day:Math.min(31,Math.max(0,d))}});save('mm.cards.v1',CARDS);closeSheet();render();toast('Card limits saved.')}}
+function cardAlerts(){return accounts().filter(isCardAcct).map(a=>({a,K:cardCycle(a)})).filter(x=>x.K.lim&&x.K.used/x.K.lim>0.7)}
+
+/* 8. Monthly report ready */
+function reportReady(){const fm=fullMonths();const m=fm[fm.length-1];if(!m)return null;const cur=curCyc();if(m===cur)return null;
+  const B=cycBounds(cur);if(Date.now()-+B.s>10*864e5)return null;if(load('mm.repSeen')===m)return null;return m}
+function reportReadyCard(){const m=reportReady();if(!m)return '';
+  return '<div class="card" style="display:flex;align-items:center;gap:12px;padding:12px 14px"><div style="flex:1;min-width:0"><b style="font-size:14px">📄 Your '+esc(ymLabel(m))+' report is ready</b><div class="sub" style="font-size:12.5px">Spent, saved, invested and how you did against your plan.</div></div><button class="ibtn" id="repOpen" data-m="'+m+'" style="padding:8px 14px">Open</button></div>'}
+function planReportRows(m){if(!PLAN.length)return '';const A=planActual(m);
+  return '<div class="lab" style="margin-top:12px">Plan vs actual</div>'+PLAN.filter(x=>x.c||x.w).map(x=>{const a=A.act[x.id]||0;const bad=x.k==='exp'?a>x.a*1.02:a<x.a*0.98;return '<div class="ivrow"><span>'+esc(x.n)+'</span><b class="num">'+(bad?'⚠️ ':'✅ ')+inr(Math.round(a))+' <small style="font-weight:400">/ '+inr(x.a)+'</small></b></div>'}).join('')}
+
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-chk],[data-pset],#yrEdit,#yrPlan,#nlOpen,#cardEdit,#repOpen');if(!t)return;
+  if(t.dataset.chk)markChk(t.dataset.chk);else if(t.dataset.pset)setPlanAmt(t.dataset.pset,t.dataset.pv);else if(t.id==='yrEdit')openYearly();else if(t.id==='yrPlan')yearlyToPlan();
+  else if(t.id==='nlOpen')openNeedsLook();else if(t.id==='cardEdit')openCards();else if(t.id==='repOpen'){save('mm.repSeen',t.dataset.m);view.month=t.dataset.m;openReport();view.month='all'}});
+
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -2237,7 +2340,7 @@ function openReport(){const ms=allMonths();let m=view.month!=='all'?view.month:(
       '<div class="lab" style="margin-top:12px">Report card</div>'+
       '<div class="ivrow"><span>📈 Investment goal</span><b>'+(inv?(inv.s>=invGoal?'✅ '+inr(inv.s):'⚠️ '+inr(inv.s)):'–')+'</b></div>'+
       '<div class="ivrow"><span>💳 Credit card bills</span><b>'+(cc?'⚠️ '+inr(cc.s):'✅ under '+inr(ccLimit))+'</b></div>'+
-      '<div class="ivrow"><span>🎯 Budgets</span><b>'+(Object.keys(budgets).length?(bR.length?'⚠️ '+bR.length+' over':'✅ on track'):'not set')+'</b></div></div>'+
+      '<div class="ivrow"><span>🎯 Budgets</span><b>'+(Object.keys(budgets).length?(bR.length?'⚠️ '+bR.length+' over':'✅ on track'):'not set')+'</b></div>'+planReportRows(m)+'</div>'+
       '<div class="more" style="display:flex;gap:8px;justify-content:center;margin-top:14px"><button class="ibtn" id="repShare">📤 Share on WhatsApp</button><button class="ibtn ghost" id="repPrint">🖨️ Save PDF</button></div>');
     $('#repM').onchange=e=>{m=e.target.value;draw()};
     $('#repShare').onclick=async()=>{const txt=reportText(m);try{if(navigator.share){await navigator.share({text:txt});return}}catch(e){if(e.name==='AbortError')return}location.href='https://wa.me/?text='+encodeURIComponent(txt)};
@@ -2517,7 +2620,7 @@ function coverageCard(){
     (SI.CB.length?'<div style="padding:10px 0 2px"><b style="font-size:14px">💳 Card bills paid, card statement missing</b>'+SI.CB.map(g=>'<p class="sub neg" style="margin:4px 0">'+esc(g.k)+': '+inr(g.s)+' paid ('+esc(g.L.map(t=>dShort(t.date)).join(', '))+'). Upload this card\'s statement so the purchases get categorised instead of sitting in Extras as one lump.</p>').join('')+'</div>':(accounts().some(isCardAcct)||TX.some(t=>t.cat==='Credit Card Bill')?'<p class="sub pos" style="margin:8px 0 0">✓ Every recent card bill has its card statement.</p>':''))+'</div>';
 }
 /* backup & restore */
-function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,cas:CAS,split:SPLIT,dep:DEPS,subs:SUBST,ins:INS,plan:PLAN,nwHist:load('mm.nwHist'),saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
+function snapshot(){return{app:'moneymap',v:1,saved:new Date().toISOString(),data:{v:1,files,tx:TX.map(t=>({i:t.id,d:ymd(t.date),s:t.desc,a:t.alt||'',m:t.amount,t:t.type==='debit'?0:1,b:t.bal,f:t.file,c:t.acct,q:t.seq}))},rules:userRules,ai:aiRules,budgets,extra:{tax:TAX,refw:REFW,goals:GOALS,owner:OWNER,cash:CASH,loan:LOANS,home:HOME,nw:NW,cas:CAS,split:SPLIT,dep:DEPS,subs:SUBST,ins:INS,plan:PLAN,txcat:TXC,yearly:YRL,cards:CARDS,nwHist:load('mm.nwHist'),saveTarget,invGoal,ccLimit,cycle:view.cycle}}}
 async function backup(){
   if(!TX.length){toast('Nothing to back up yet.');return}
   const name='money-map-backup-'+ymd(new Date())+'.json';
@@ -2534,7 +2637,7 @@ function restoreBackup(file){
     const b=JSON.parse(r.result);if(b.app!=='moneymap'||!b.data||!Array.isArray(b.data.tx))throw 0;
     userRules=Object.assign({},b.rules||{},userRules);aiRules=Object.assign({},b.ai||{},aiRules);budgets=Object.assign({},b.budgets||{},budgets);
     save('mm.rules.v1',userRules);save('mm.ai.v1',aiRules);save('mm.budget.v1',budgets);
-    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.cas){const ks=new Set(CAS.map(x=>x.asOf+x.src));CAS=CAS.concat(e.cas.filter(x=>!ks.has(x.asOf+x.src))).sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS)}if(e.split){SPLIT=Object.assign({},e.split,SPLIT);save('mm.split.v1',SPLIT)}if(e.ins&&!INS.set){INS=e.ins;save('mm.ins.v1',INS)}if(e.plan&&e.plan.length){PLAN=e.plan;save('mm.plan.v1',PLAN)}if(e.nwHist)save('mm.nwHist',Object.assign({},e.nwHist,load('mm.nwHist')||{}));if(e.subs){SUBST=Object.assign({},e.subs,SUBST);save('mm.subs.v1',SUBST)}if(e.dep)addDeps(e.dep.map(x=>Object.assign({},x,{id:undefined})));if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
+    if(b.extra){const e=b.extra;if(e.tax){TAX=Object.assign({},e.tax,TAX);save('mm.tax.v1',TAX)}if(e.refw){REFW=Object.assign({},e.refw,REFW);save('mm.refund.v1',REFW)}if(e.goals){const ids=new Set(GOALS.map(g=>g.id));GOALS=GOALS.concat(e.goals.filter(g=>!ids.has(g.id)));save('mm.goals.v1',GOALS)}if(e.owner){OWNER=Object.assign({},e.owner,OWNER);save('mm.owner.v1',OWNER)}if(e.cash){const ids=new Set(CASH.map(x=>x.id));CASH=CASH.concat(e.cash.filter(x=>!ids.has(x.id)));save('mm.cash.v1',CASH)}if(e.loan){LOANS=Object.assign({},e.loan,LOANS);save('mm.loan.v1',LOANS)}if(e.home){HOME=e.home;save('mm.home.v1',HOME)}if(e.nw){NW=Object.assign({},e.nw,NW);save('mm.nw.v1',NW)}if(e.cas){const ks=new Set(CAS.map(x=>x.asOf+x.src));CAS=CAS.concat(e.cas.filter(x=>!ks.has(x.asOf+x.src))).sort((a,b)=>a.asOf<b.asOf?-1:1);save('mm.cas.v1',CAS)}if(e.split){SPLIT=Object.assign({},e.split,SPLIT);save('mm.split.v1',SPLIT)}if(e.ins&&!INS.set){INS=e.ins;save('mm.ins.v1',INS)}if(e.plan&&e.plan.length){PLAN=e.plan;save('mm.plan.v1',PLAN)}if(e.txcat){TXC=Object.assign({},e.txcat,TXC);save('mm.txcat',TXC)}if(e.yearly&&e.yearly.length&&!YRL.length){YRL=e.yearly;save('mm.yearly.v1',YRL)}if(e.cards){CARDS=Object.assign({},e.cards,CARDS);save('mm.cards.v1',CARDS)}if(e.nwHist)save('mm.nwHist',Object.assign({},e.nwHist,load('mm.nwHist')||{}));if(e.subs){SUBST=Object.assign({},e.subs,SUBST);save('mm.subs.v1',SUBST)}if(e.dep)addDeps(e.dep.map(x=>Object.assign({},x,{id:undefined})));if(e.saveTarget!=null){saveTarget=e.saveTarget;save('mm.saveTarget',saveTarget)}if(e.invGoal!=null){invGoal=e.invGoal;save('mm.invGoal',invGoal)}if(e.ccLimit!=null){ccLimit=e.ccLimit;save('mm.ccLimit',ccLimit)}}
     const before=TX.length;const cur=load(STORE);
     const merged={v:1,files:[...new Set([...(cur&&cur.files||files),...(b.data.files||[])])],tx:[...(cur&&cur.tx||[]),...b.data.tx]};
     localStorage.setItem(STORE,JSON.stringify(merged));
