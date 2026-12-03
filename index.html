@@ -17,9 +17,6 @@ if(L0.cred&&navigator.credentials){window.__bio=navigator.credentials.get({publi
 <title>Money Map — Where My Money Goes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="lib/fonts.css" rel="stylesheet">
-<script src="lib/xlsx.full.min.js"></script>
-<script src="lib/pdf.min.js"></script>
-<script src="lib/pdf.worker.min.js"></script>
 <style>
 :root{--bg:#edf1ee;--surface:#fff;--surface2:#f3f6f4;--ink:#12241d;--ink2:#38493f;--mut:#6f7f76;--line:#dde5e0;--acc:#0e6b4e;--accbg:#e1efe8;--pos:#0e8a5f;--neg:#c2413a;--gold:#e9a93b;--goldbg:#fbf0d9;--shadow:none;--r:20px}
 :root[data-theme=dark]{--bg:#0b1310;--surface:#121d18;--surface2:#18251f;--ink:#e7efea;--ink2:#c2d0c8;--mut:#86978e;--line:#22322a;--acc:#5ed3a5;--accbg:#173328;--pos:#5ed3a5;--neg:#ff7a6b;--gold:#f0bb55;--goldbg:#332712;--shadow:none}
@@ -681,7 +678,7 @@ const DATE_START=/^(?:\d{1,4}\s+)?(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[\
 const AMT_CELL=/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{1,2}\s*\(?(?:cr|dr)?\.?\)?$/i;
 const AMT_ANY=/-?(?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}(?:\s?(?:cr|dr)\b)?/gi;
 async function pdfToLines(buf,password){
-  if(!window.pdfjsLib)throw new Error('PDF reader failed to load — check your connection and reload.');
+  await needPdf();
   try{pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js'}catch(e){}
   const doc=await pdfjsLib.getDocument({data:buf,password:password||undefined,isEvalSupported:false}).promise;
   const lines=[];
@@ -863,7 +860,10 @@ function addTx(list,fname){
 function recategorize(){TX.forEach(categorize);linkTransfers()}
 
 /* ---------- file reading ---------- */
-async function readSheet(f){
+const LIBX='lib/xlsx.full.min.js',LIBP='lib/pdf.min.js';
+const libP={};function loadLib(u){return libP[u]||(libP[u]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>{delete libP[u];no(new Error('Could not load the file reader. Check your connection and try again.'))};document.head.appendChild(e)}))}
+const needXlsx=()=>window.XLSX?Promise.resolve():loadLib(LIBX),needPdf=()=>window.pdfjsLib?Promise.resolve():loadLib(LIBP);
+async function readSheet(f){await needXlsx();
   const isText=/\.(csv|txt)$/i.test(f.name);
   const wb=isText?XLSX.read(await f.text(),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array'});
   let best=[];
@@ -872,7 +872,7 @@ async function readSheet(f){
   best.acct=detectAccount(head,f.name);
   return best;
 }
-async function readPdf(f,pw){
+async function readPdf(f,pw){await needPdf();
   const buf=new Uint8Array(await f.arrayBuffer());
   const lines=await pdfToLines(buf,pw);
   if(isCasText(lines.slice(0,80).map(l=>l.text).join(' '))){const c=parseCAS(lines);if(c){const r=[];r.cas=c;r.acct='';return r}}
@@ -888,8 +888,8 @@ async function handleFiles(list,pw){
   for(const f of list){
     st.innerHTML='<span class="spin"></span>Reading '+esc(f.name)+'…';
     try{
-      if(/\.pdf$/i.test(f.name)&&!window.pdfjsLib)throw new Error('PDF reader not loaded');
-      if(!/\.pdf$/i.test(f.name)&&!window.XLSX)throw new Error('Spreadsheet reader not loaded');
+
+
       let tx;if(/\.pdf$/i.test(f.name)){const tries=pw?[pw]:[undefined,...PWS];let le=null;for(const p of tries){try{tx=await readPdf(f,p);if(p&&!PWS.includes(p)){PWS.unshift(p);save('mm.pw',PWS)}break}catch(e){if(e&&e.name==='PasswordException'){le=e;continue}throw e}}if(!tx)throw le}else tx=await readSheet(f);
       if(tx.cas){addCAS(tx.cas,f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+esc(tx.cas.src)+' CAS, portfolio '+inr(tx.cas.total)+' on '+esc(dShort(new Date(tx.cas.asOf)))+'. Net worth updated (Plan tab).</span>');continue}
       const n=addTx(tx,f.name);
@@ -2433,12 +2433,12 @@ function paydayCard(){const S=salaryDates();if(S.length<2)return '';const rows=[
 async function sha(s,salt){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mm:'+(salt||'')+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const pinOk=async(L,p)=>(await sha(p,L.s))===L.h;
 const rndS=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
-let lockEl=null,hiddenAt=0;
+let lockEl=null,hiddenAt=0,booted=false;const bootQ=[];const whenBooted=f=>booted?f():bootQ.push(f);
 function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
   const d=lockEl=document.createElement('div');d.className='lock';d.setAttribute('role','dialog');d.setAttribute('aria-label','Money Map is locked');
   d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><div id="pinWrap"'+(L.cred?' hidden':'')+'><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"></div><div class="lerr" id="pinErr" role="alert">'+(L.cred?'Touch the fingerprint sensor':'')+'</div>'+(L.cred?'<button class="ibtn" id="bioBtn">👆 Use fingerprint</button><button class="link" id="usePin" style="margin-top:8px">Use PIN instead</button>':'')+'<button class="link" id="forgot" style="margin-top:12px">Forgot PIN?</button></div>';
   document.body.appendChild(d);document.body.classList.add('locked');
-  const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');document.documentElement.classList.remove('locked');save('mm.lockFail',null);setTimeout(invAlert,200)};
+  const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');document.documentElement.classList.remove('locked');save('mm.lockFail',null);whenBooted(()=>setTimeout(invAlert,200))};
   const err=$('#pinErr'),pin=$('#pinIn');let busy=false;
   const wait=()=>{const f=load('mm.lockFail')||{n:0,t:0};const w=f.until-Date.now();return w>0?Math.ceil(w/1000):0};
   const tick=()=>{const w=wait();if(w){pin.disabled=true;err.textContent='Too many tries. Wait '+w+'s.';setTimeout(tick,1000)}else{pin.disabled=false;if(/Wait/.test(err.textContent))err.textContent='';pin.focus()}};
@@ -2830,12 +2830,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 importDepHash();
 if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/630650976034/Nujhat Pravin /UPI/State'));if(!userRules[k]){userRules[k]='Rent & Housing';save('mm.rules.v1',userRules)}
   PLAN.forEach(x=>{if(/^rent$/i.test(x.n)&&!/nujhat/i.test(x.w||''))x.w=((x.w||'')+',nujhat').replace(/^,/,'');if(/^home$/i.test(x.n)&&!x.c&&!x.w){x.n='Parents (home)';x.c='Parents & Family'}});save('mm.plan.v1',PLAN);save('mm.mig.rent1',1)}
-lockScreen();
+function boot(){
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
 render();
-if(!lockScreen()&&TX.length)setTimeout(invAlert,250);
+booted=true;bootQ.splice(0).forEach(f=>f());
+if(!lockEl&&TX.length)setTimeout(invAlert,250)}
+applyTheme();
+if(lockScreen())requestAnimationFrame(()=>setTimeout(boot,0));else boot();
 if(/[?&]share=1/.test(location.search)&&'caches' in window){(async()=>{try{const c=await caches.open('mm-share');const ks=await c.keys();const fl=[];for(const k of ks){const r=await c.match(k);const b=await r.blob();fl.push(new File([b],decodeURIComponent(k.url.split('/').pop()),{type:b.type}));await c.delete(k)}history.replaceState(null,'',location.pathname+'#overview');if(fl.length){view.showUpload=true;render();handleFiles(fl)}}catch(e){}})()}
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
