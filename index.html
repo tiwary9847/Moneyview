@@ -74,7 +74,7 @@ button{font:inherit;color:inherit}
 .ibtn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
 .ibtn:disabled{opacity:.55;cursor:default}
 @media(max-width:520px){.ibtn .lbl{display:none}}
-.tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:22px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 10px 40px rgba(16,24,40,.14)}
+.tabbar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:30;display:grid;grid-template-columns:repeat(6,1fr);gap:1px;padding:6px 4px;border-radius:22px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 10px 40px rgba(16,24,40,.14)}
 .tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:7px 2px;border-radius:16px;font-size:11px;font-weight:700;color:var(--mut);cursor:pointer}
 .tabbar svg{width:22px;height:22px}.tabbar button.on{color:var(--acc);background:var(--accbg)}
 /* cards */
@@ -403,6 +403,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
     <button class="nav" data-v="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Transactions</button>
     <button class="nav" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M8 15h3"/></svg>Plan</button>
     <button class="nav" data-v="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>Insights</button>
+    <button class="nav" data-v="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI</button>
     <div class="spacer"></div>
     <p class="note" id="sidefiles"></p>
     <p class="note">🔒 Statements are read on this device and never uploaded.</p>
@@ -472,6 +473,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
     <section class="view" id="v-plan" hidden></section>
     <section class="view" id="v-insights" hidden></section>
     <section class="view" id="v-settings" hidden></section>
+    <section class="view" id="v-ai" hidden></section>
   </div>
 </div>
 
@@ -481,6 +483,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
   <button data-v="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Activity</button>
   <button data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M8 15h3"/></svg>Plan</button>
   <button data-v="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>Insights</button>
+  <button data-v="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI</button>
 </nav>
 
 <div class="scrim" id="scrim"></div>
@@ -1004,7 +1007,7 @@ async function aiReadPdf(){
 /* ---------- UI state ---------- */
 if(load('mm.cycleV2')==null){save('mm.cycle',true);save('mm.cycleV2',1)}
 Object.assign(view,{cycle:load('mm.cycle')!==false,revPeople:false,acct:'all',keep:load('mm.keep')!==false,v:'overview',type:'all',method:'all',sort:'new',mkey:null,mname:'',limit:80,exclCC:false,showUpload:false});
-const VIEWS={overview:'Overview',categories:'Categories',transactions:'Transactions',plan:'Plan',insights:'Insights',settings:'Settings'};
+const VIEWS={overview:'Overview',categories:'Categories',transactions:'Transactions',plan:'Plan',insights:'Insights',settings:'Settings',ai:'AI'};
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fullDate=d=>d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const C=c=>CATS[c]||CATS.Other;
@@ -1095,8 +1098,8 @@ function render(){
   const ab=$('#acctbar');ab.hidden=accs.length<2;
   if(accs.length>1){ab.innerHTML='<button class="chip'+(view.acct==='all'?' on':'')+'" data-acct="all">All accounts</button>'+accs.map(a=>'<button class="chip'+(view.acct===a?' on':'')+'" data-acct="'+esc(a)+'">🏦 '+esc(a)+'</button>').join('');
     ab.querySelectorAll('[data-acct]').forEach(b=>b.onclick=()=>{view.acct=b.dataset.acct;view.limit=80;render()})}
-  ({overview:renderOverview,categories:renderCategories,transactions:renderTx,plan:renderPlan,insights:renderInsights,settings:renderSettings})[view.v]();
-  monthChips();if(view.v==='settings'){$('#mchips').hidden=true;$('#acctbar').hidden=true;$('#month').hidden=true}iconize($('#v-'+view.v));if(view.v==='overview')countUp();
+  ({overview:renderOverview,categories:renderCategories,transactions:renderTx,plan:renderPlan,insights:renderInsights,settings:renderSettings,ai:renderAI})[view.v]();
+  monthChips();if(view.v==='settings'||view.v==='ai'){$('#mchips').hidden=true;$('#acctbar').hidden=true;$('#month').hidden=true}iconize($('#v-'+view.v));if(view.v==='overview')countUp();
   persist();
 }
 function periodLabelAll(m){return m.length?ymLabel(m[0])+(m.length>1?' – '+ymLabel(m[m.length-1]):''):''}
@@ -2430,16 +2433,18 @@ function openAIKey(){
    '<div class="more"><button class="ibtn" id="aiKeySave">Save and test</button>'+(has?' <button class="ibtn ghost" id="aiKeyDel">Remove key</button>':'')+'</div><div class="sub" id="aiKeyMsg" style="margin:10px 2px 0"></div>');
   $('#aiKeySave').onclick=async()=>{const k=$('#aiKey').value.trim();const m=$('#aiKeyMsg');if(!/^sk-/.test(k)){m.textContent='That does not look like an API key. It starts with sk-.';return}
     const b=$('#aiKeySave');b.disabled=true;m.innerHTML='<span class="spin"></span>Testing…';
-    try{const f=makeKeyFn(k);const r=await f('Reply with the word OK.',{max:10});if(!/ok/i.test(r.text))throw new Error('Unexpected reply');save('mm.aikey',k);sampleFn=f;toast('AI helper is on.');render();openAI('ask')}
+    try{const f=makeKeyFn(k);const r=await f('Reply with the word OK.',{max:10});if(!/ok/i.test(r.text))throw new Error('Unexpected reply');save('mm.aikey',k);sampleFn=f;toast('AI helper is on.');closeSheet();openAI('ask');render()}
     catch(e){m.textContent=(e&&e.message)||'Could not test the key.';b.disabled=false}};
   if($('#aiKeyDel'))$('#aiKeyDel').onclick=()=>{save('mm.aikey','');if(sampleFn&&sampleFn.isKey)sampleFn=null;AIH=[];closeSheet();render();toast('AI key removed from this phone.')};
 }
-function openAI(mode){
-  if(mode==='key'){openAIKey();return}
-  mode=mode||'ask';const tabs=[['ask','💬 Ask'],['afford','🛒 Can I afford it?'],['coach','📝 Coach note']];
-  openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(!sampleFn?'Basic mode: answers are worked out on your phone and nothing is sent anywhere.':sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
-   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>'+(sampleFn?'':'<div class="more" style="margin-top:14px"><button class="ibtn soft" id="aiCp">📋 Copy for Claude (free)</button></div><p class="sub" style="margin:6px 2px 0">Want a full AI answer at no extra cost? This copies your question and a summary of your money (account numbers removed). Paste it into the Claude app and it answers on your subscription.</p><div id="aiCpBox"></div><p class="sub" style="margin:10px 2px 0"><button class="link" data-ai="key">Have an AI key? Add it</button></p>'));
-  $('#shbody').querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>openAI(b.dataset.aim));
+function aiMount(h){$('#v-ai').innerHTML='<div class="card">'+h+'</div>'}
+function renderAI(){aiRender(view.aimode||'ask')}
+function openAI(mode){if(mode==='key'){openAIKey();return}view.aimode=mode||'ask';if(view.v==='ai')aiRender(view.aimode);else go('ai')}
+function aiRender(mode){
+  mode=mode||'ask';view.aimode=mode;const tabs=[['ask','💬 Ask'],['afford','🛒 Can I afford it?'],['coach','📝 Coach note']];
+  aiMount('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(!sampleFn?'Basic mode: answers are worked out on your phone and nothing is sent anywhere.':sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
+   '<div class="chips" style="margin:0 0 12px;flex-wrap:wrap">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>'+(sampleFn?'':'<div class="more" style="margin-top:14px"><button class="ibtn soft" id="aiCp">📋 Copy for Claude (free)</button></div><p class="sub" style="margin:6px 2px 0">Want a full AI answer at no extra cost? This copies your question and a summary of your money (account numbers removed). Paste it into the Claude app and it answers on your subscription.</p><div id="aiCpBox"></div><p class="sub" style="margin:10px 2px 0"><button class="link" data-ai="key">Have an AI key? Add it</button></p>'));
+  $('#v-ai').querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>aiRender(b.dataset.aim));
   if($('#aiCp'))$('#aiCp').onclick=()=>aiCopyNow(mode);
   const body=$('#aiBody');
   if(mode==='ask'){
@@ -2447,9 +2452,9 @@ function openAI(mode){
       (AIH.length?'':'<div class="chips" style="flex-wrap:wrap;margin:0 0 10px">'+(sampleFn?AIQ:['Spent last month','Swiggy in Oct','Invested in Nov','Salary received','Groceries this month']).map(q=>'<button class="chip" data-aiq="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
       '<textarea class="inp fld" id="aiQ" rows="2" placeholder="Ask about your money…" style="resize:none"></textarea><div class="more" style="margin-top:8px"><button class="ibtn" id="aiGo">Ask</button>'+(AIH.length?' <button class="ibtn ghost" id="aiClr">New chat</button>':'')+'</div>';
     const go=async(q)=>{q=(q||$('#aiQ').value).trim();if(!q)return;const b=$('#aiGo');aiBusy(b,true);$('#aiLog').insertAdjacentHTML('beforeend','<div class="aq">'+esc(q)+'</div><div class="aa" id="aiPend"><span class="spin"></span>Thinking…</div>');
-      try{if(sampleFn)await aiAsk(q);else AIH.push({q,h:answer(q)||'<p>I did not understand that. Try a question like “Swiggy in October”.</p>'});openAI('ask');const l=$('#aiLog');if(l)l.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){const p=$('#aiPend');if(p)p.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not answer.')+'</span>';aiBusy(b,false)}};
+      try{if(sampleFn)await aiAsk(q);else AIH.push({q,h:answer(q)||'<p>I did not understand that. Try a question like “Swiggy in October”.</p>'});aiRender('ask');const l=$('#aiLog');if(l)l.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){const p=$('#aiPend');if(p)p.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not answer.')+'</span>';aiBusy(b,false)}};
     $('#aiGo').onclick=()=>go();body.querySelectorAll('[data-aiq]').forEach(b=>b.onclick=()=>go(b.dataset.aiq));
-    if($('#aiClr'))$('#aiClr').onclick=()=>{AIH=[];openAI('ask')};
+    if($('#aiClr'))$('#aiClr').onclick=()=>{AIH=[];aiRender('ask')};
   }else if(mode==='afford'){
     body.innerHTML='<div class="lab">What are you thinking of buying or doing?</div><input class="inp fld" id="aiWhat" placeholder="e.g. iPhone, a trip to Goa, buy gold with my FD">'+
       '<div class="lab">About how much (₹)</div><input class="inp fld" id="aiPrice" type="number" inputmode="numeric" placeholder="optional"><div class="more" style="margin-top:10px"><button class="ibtn" id="aiGo">Check</button></div><div id="aiOut" class="aa" style="margin-top:12px" hidden></div>';
@@ -2527,7 +2532,7 @@ function localExplain(t){
   const l2=dup?'It looks like a possible duplicate: the same amount went to them on '+dShort(dup.date)+'.':avg&&t.amount>avg*1.8?'This is '+(t.amount/avg).toFixed(1)+' times your usual amount with them.':!same.length&&t.amount>=5000?'It is a first-time payment of a large amount, so check that you recognise it.':'Nothing unusual compared with your history.';
   const l3=dup?'If you meant to pay only once, ask them for a refund.':t.src==='default'?'The app could not sort it. Pick a category above and it will remember.':t.cat==='Transfers to People'&&t.type==='debit'?'Tag it (rent, family, a shop) so it is counted in the right place.':'No action needed.';
   return l1+'\n'+l2+'\n'+l3}
-const APPV='40';
+const APPV='41';
 function showUpdateBanner(){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.innerHTML='✨ A new version is ready <button id="updGo">Reload</button>';document.body.appendChild(d);document.getElementById('updGo').onclick=()=>location.reload()}
 async function appUpdateNow(){toast('Updating…');try{const rs=await navigator.serviceWorker.getRegistrations();for(const x of rs)await x.unregister();const ks=await caches.keys();for(const k of ks)if(k!=='mm-share')await caches.delete(k)}catch(e){}location.reload()}
 function isCardAcct(a){return /\bCard\b/.test(a)}
