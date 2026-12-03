@@ -1285,7 +1285,7 @@ function renderSettings(){
      '<div class="setrow"><div>Budget email alerts<small>Get an email when a budget is close or crossed.</small></div><button class="ibtn ghost" id="sfMail">Set up</button></div>'+
      '<div class="setrow"><div>Credit card limits<small>Billing cycle and limit for each card.</small></div><button class="ibtn ghost" id="sfCards">Edit</button></div>'+
      '<div class="setrow"><div>Yearly expenses<small>Insurance, taxes and other once-a-year payments.</small></div><button class="ibtn ghost" id="sfYear">Edit</button></div>'+
-     '<div class="setrow"><div>AI helper<small>'+(sampleFn?(sampleFn.isKey?'On with your own key. Ask, afford, coach notes, read pictures.':'On (built in).'):'Off. Add your key to ask questions about your money.')+'</small></div><button class="ibtn ghost" data-ai="'+(sampleFn&&!sampleFn.isKey?'ask':'key')+'">'+(sampleFn&&!sampleFn.isKey?'Open':sampleFn?'Key':'Set up')+'</button></div>'+
+     '<div class="setrow"><div>AI helper<small>'+(sampleFn?(sampleFn.isKey?'On with your own key. Ask, afford, coach notes, read pictures.':'On (built in).'):'Basic mode works without a key. Add a key for deeper answers and picture reading.')+'</small></div><button class="ibtn ghost" data-ai="'+(sampleFn&&!sampleFn.isKey?'ask':'key')+'">'+(sampleFn&&!sampleFn.isKey?'Open':sampleFn?'Key':'Add key')+'</button></div>'+
      '<div class="setrow"><div>Needs a look<small>Transactions the app could not sort.</small></div><button class="ibtn ghost" id="sfLook">Open</button></div>'+
      '<div class="setrow"><div>Monthly report<small>One-page summary to save as PDF or share on WhatsApp.</small></div><button class="ibtn ghost" id="repb">Open</button></div>'+
      (GCID&&!inArtifact()?'<div class="setrow"><div>Sync Gmail alerts now<small>Pull new bank and card alerts.</small></div><button class="ibtn ghost" id="sfSync">Sync</button></div>':'')+'</div>';
@@ -2424,45 +2424,43 @@ function openAIKey(){
   if($('#aiKeyDel'))$('#aiKeyDel').onclick=()=>{save('mm.aikey','');if(sampleFn&&sampleFn.isKey)sampleFn=null;AIH=[];closeSheet();render();toast('AI key removed from this phone.')};
 }
 function openAI(mode){
-  if(!sampleFn){openAIKey();return}
   if(mode==='key'){openAIKey();return}
   mode=mode||'ask';const tabs=[['ask','💬 Ask'],['afford','🛒 Can I afford it?'],['coach','📝 Coach note']];
-  openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
-   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>');
+  openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(!sampleFn?'Basic mode: answers are worked out on your phone and nothing is sent anywhere.':sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
+   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>'+(sampleFn?'':'<div class="more" style="margin-top:14px"><button class="ibtn ghost" data-ai="key">Add an AI key for deeper answers</button></div>'));
   $('#shbody').querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>openAI(b.dataset.aim));
   const body=$('#aiBody');
   if(mode==='ask'){
-    body.innerHTML='<div id="aiLog">'+AIH.map(x=>'<div class="aq">'+esc(x.q)+'</div><div class="aa">'+aiHtml(x.a)+'</div>').join('')+'</div>'+
-      (AIH.length?'':'<div class="chips" style="flex-wrap:wrap;margin:0 0 10px">'+AIQ.map(q=>'<button class="chip" data-aiq="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
+    body.innerHTML='<div id="aiLog">'+AIH.map(x=>'<div class="aq">'+esc(x.q)+'</div><div class="aa">'+(x.h||aiHtml(x.a))+'</div>').join('')+'</div>'+
+      (AIH.length?'':'<div class="chips" style="flex-wrap:wrap;margin:0 0 10px">'+(sampleFn?AIQ:['Spent last month','Swiggy in Oct','Invested in Nov','Salary received','Groceries this month']).map(q=>'<button class="chip" data-aiq="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
       '<textarea class="inp fld" id="aiQ" rows="2" placeholder="Ask about your money…" style="resize:none"></textarea><div class="more" style="margin-top:8px"><button class="ibtn" id="aiGo">Ask</button>'+(AIH.length?' <button class="ibtn ghost" id="aiClr">New chat</button>':'')+'</div>';
     const go=async(q)=>{q=(q||$('#aiQ').value).trim();if(!q)return;const b=$('#aiGo');aiBusy(b,true);$('#aiLog').insertAdjacentHTML('beforeend','<div class="aq">'+esc(q)+'</div><div class="aa" id="aiPend"><span class="spin"></span>Thinking…</div>');
-      try{const a=await aiAsk(q);openAI('ask');const l=$('#aiLog');if(l)l.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){const p=$('#aiPend');if(p)p.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not answer.')+'</span>';aiBusy(b,false)}};
+      try{if(sampleFn)await aiAsk(q);else AIH.push({q,h:answer(q)||'<p>I did not understand that. Try a question like “Swiggy in October”.</p>'});openAI('ask');const l=$('#aiLog');if(l)l.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){const p=$('#aiPend');if(p)p.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not answer.')+'</span>';aiBusy(b,false)}};
     $('#aiGo').onclick=()=>go();body.querySelectorAll('[data-aiq]').forEach(b=>b.onclick=()=>go(b.dataset.aiq));
     if($('#aiClr'))$('#aiClr').onclick=()=>{AIH=[];openAI('ask')};
   }else if(mode==='afford'){
     body.innerHTML='<div class="lab">What are you thinking of buying or doing?</div><input class="inp fld" id="aiWhat" placeholder="e.g. iPhone, a trip to Goa, buy gold with my FD">'+
       '<div class="lab">About how much (₹)</div><input class="inp fld" id="aiPrice" type="number" inputmode="numeric" placeholder="optional"><div class="more" style="margin-top:10px"><button class="ibtn" id="aiGo">Check</button></div><div id="aiOut" class="aa" style="margin-top:12px" hidden></div>';
     $('#aiGo').onclick=async()=>{const w=$('#aiWhat').value.trim();if(!w){toast('Type what you want to buy.');return}const b=$('#aiGo'),o=$('#aiOut');aiBusy(b,true);o.hidden=false;o.innerHTML='<span class="spin"></span>Checking your money…';
-      try{o.innerHTML=aiHtml(await aiAfford(w,$('#aiPrice').value))}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not check.')+'</span>'}aiBusy(b,false)};
+      try{o.innerHTML=aiHtml(sampleFn?await aiAfford(w,$('#aiPrice').value):localAfford(w,$('#aiPrice').value))}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not check.')+'</span>'}aiBusy(b,false)};
   }else{
     const m=aiCoachMonth();const c=(load('mm.coach.v1')||{})[m];
     body.innerHTML='<div class="sub" style="margin:0 2px 8px">Coach note for <b>'+esc(m?ymLabel(m):'this month')+'</b></div><div id="aiOut" class="aa"'+(c?'':' hidden')+'>'+(c?aiHtml(c):'')+'</div><div class="more" style="margin-top:10px"><button class="ibtn" id="aiGo">'+(c?'Write it again':'Write my coach note')+'</button></div>';
     $('#aiGo').onclick=async()=>{if(!m){toast('Add a statement first.');return}const b=$('#aiGo'),o=$('#aiOut');aiBusy(b,true);o.hidden=false;o.innerHTML='<span class="spin"></span>Reading your month…';
-      try{o.innerHTML=aiHtml(await aiCoach(m));render()}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not write it.')+'</span>'}aiBusy(b,false,'Write it again')};
+      try{let note;if(sampleFn)note=await aiCoach(m);else{note=localCoach(m);const c=load('mm.coach.v1')||{};c[m]=note;save('mm.coach.v1',c)}o.innerHTML=aiHtml(note);render()}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not write it.')+'</span>'}aiBusy(b,false,'Write it again')};
   }
 }
 function aiCard(){
   if(!TX.length)return '';
-  if(!sampleFn)return '<div class="card"><div class="chead"><h3>🤖 AI helper</h3></div><p class="sub" style="margin:0 2px 10px">Ask questions about your money, check if you can afford something and get a monthly coach note.</p><div class="more"><button class="ibtn soft" data-ai="key">Set up AI helper</button></div></div>';
   const m=aiCoachMonth();const c=m&&(load('mm.coach.v1')||{})[m];
   return '<div class="card"><div class="chead"><h3>🤖 AI helper</h3></div>'+(c?'<div class="aa" style="margin:0 0 10px"><div class="sub" style="margin:0 0 4px">Coach note · '+esc(ymLabel(m))+'</div>'+aiHtml(c)+'</div>':'')+
-   '<div class="more" style="flex-wrap:wrap"><button class="ibtn soft" data-ai="ask">💬 Ask</button><button class="ibtn soft" data-ai="afford">🛒 Can I afford it?</button><button class="ibtn soft" data-ai="coach">📝 '+(c?'New':'Coach')+' note</button></div></div>'}
+   '<div class="more" style="flex-wrap:wrap"><button class="ibtn soft" data-ai="ask">💬 Ask</button><button class="ibtn soft" data-ai="afford">🛒 Can I afford it?</button><button class="ibtn soft" data-ai="coach">📝 '+(c?'New':'Coach')+' note</button></div>'+(sampleFn?'':'<p class="sub" style="margin:8px 2px 0">Works on your phone with no key. <button class="link" data-ai="key">Add an AI key</button> for deeper answers.</p>')+'</div>'}
 function aiExplainBtn(id){
   const t=TX.find(x=>x.id===id);if(!t)return;const root=$('#shbody');
   const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn soft" id="aiXb">🤖 Explain this payment</button>';root.appendChild(d);
   const out=document.createElement('div');out.className='aa';out.hidden=true;out.style.margin='10px 0 0';root.appendChild(out);
-  $('#aiXb').onclick=async()=>{if(!sampleFn){openAIKey();return}const b=$('#aiXb');aiBusy(b,true);out.hidden=false;out.innerHTML='<span class="spin"></span>Looking at your history…';
-    try{out.innerHTML=aiHtml(await aiExplain(t))}catch(e){out.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not explain.')+'</span>'}aiBusy(b,false)}}
+  $('#aiXb').onclick=async()=>{const b=$('#aiXb');aiBusy(b,true);out.hidden=false;out.innerHTML='<span class="spin"></span>Looking at your history…';
+    try{out.innerHTML=aiHtml(sampleFn?await aiExplain(t):localExplain(t))}catch(e){out.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not explain.')+'</span>'}aiBusy(b,false)}}
 async function aiImgData(f){const url=URL.createObjectURL(f);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('This picture format is not supported. Use a PNG or JPG screenshot.'));i.src=url});const sc=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.85).split(',')[1]}finally{URL.revokeObjectURL(url)}}
 async function aiReadImage(f){
   if(!sampleFn)throw new Error('Set up the AI helper (Settings) to read pictures.');
@@ -2473,6 +2471,49 @@ async function aiReadImage(f){
   for(const r of arr){const d=parseDate(r.date);const a=Math.abs(parseFloat(r.amount));if(d&&a&&(r.type==='debit'||r.type==='credit'))all.push({date:d,desc:String(r.description||'').slice(0,200),amount:a,type:r.type,bal:null})}
   return all}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ai]');if(b){openAI(b.dataset.ai)}});
+/* ---------- basic mode: the same helpers worked out on the phone, no key needed ---------- */
+function aiNum(s){s=String(s||'').toLowerCase().replace(/,/g,'');let best=0,m;const re=/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|l\b|k\b|crores?|cr\b)?/g;while((m=re.exec(s))){let n=parseFloat(m[1]);const u=m[2]||'';if(u==='k')n*=1e3;else if(/^(lakh|lac|l)/.test(u))n*=1e5;else if(/^(cr)/.test(u))n*=1e7;if(n>best)best=n}return best}
+function aiBase(){const ms=fullMonths().slice(-3);let inc=0,sp=0,inv=0,out=0;for(const m of ms){const S=stats(TX.filter(t=>pm(t)===m));inc+=S.inS;sp+=S.spent;inv+=S.inv;out+=S.out}const n=ms.length||1;return{n:ms.length,inc:inc/n,spent:sp/n,inv:inv/n,sur:(inc-out)/n}}
+function localAfford(what,priceStr){
+  const price=aiNum(priceStr)||aiNum(what);const bb=bankBalance();const F=forecast(true);const B=aiBase();
+  if(!bb)return 'I need a bank balance to check this. Add a statement that shows a balance column.';
+  const today=new Date();today.setHours(0,0,0,0);const days=F?Math.max(1,Math.round((+F.end-Math.max(+today,+bb.asOf))/864e5)+1):30;
+  const dues=F?F.dueS:0,daily=F?F.daily:0,free=bb.s-dues,buffer=daily*days,spare=free-buffer;
+  const dep=fdVal()+rdVal(),cushion=B.spent*3,extra=Math.max(0,dep-cushion);
+  const gold=/gold|fd|fixed deposit|deposit/i.test(what);
+  const L=[];
+  L.push('- Balance '+inr(bb.s)+' minus '+inr(dues)+' of regular payments still due leaves '+inr(Math.max(0,free))+'. Everyday spending for the next '+days+' day'+(days>1?'s':'')+' needs about '+inr(buffer)+', so you can spend about '+inr(Math.max(0,spare))+' on one-off things.');
+  if(B.n)L.push('- Your statements show about '+inr(Math.max(0,B.sur))+' a month kept (money in minus money out, average of the last '+B.n+' full month'+(B.n>1?'s':'')+'). That only counts money that stays in the accounts you uploaded.');
+  if(dep)L.push('- Deposits are '+inr(dep)+'. A 3-month cushion is '+inr(cushion)+', so about '+inr(extra)+' of deposits sit above it.');
+  if(!price)return 'Tell me roughly how much it costs and I will check it.\n'+L.join('\n');
+  let v,tail;
+  if(spare>0&&price<=spare){v='Yes';tail='- This keeps your bills and daily spending covered. After it you would still have about '+inr(spare-price)+' spare.'}
+  else if(extra>0&&price<=spare+extra&&gold){v='Wait';tail='- You could pay for it by breaking part of a deposit. Early withdrawal usually costs some interest, so compare that loss with what you expect to gain. I cannot see today\'s gold rate here.'}
+  else if(B.sur>0&&price<=B.sur*4){v='Wait';const mo=Math.ceil(Math.max(0,price-Math.max(0,spare))/B.sur);tail=mo<=1?'- Instead: wait for your next salary and buy it then. Your balance covers part of it now.':'- Instead: set aside about '+inr(Math.ceil((price-Math.max(0,spare))/mo))+' a month for '+mo+' months and buy it then.'}
+  else{v='No';tail='- At about '+inr(Math.max(0,B.sur))+' kept each month it would take '+(B.sur>0?Math.ceil(price/B.sur)+' months':'a very long time')+' to save '+inr(price)+'. Instead: look for a cheaper option or an instalment plan you can carry comfortably.'}
+  return 'Verdict: '+v+'\n'+(v==='Yes'?tail+'\n':'')+L.join('\n')+(v==='Yes'?'':'\n'+tail)+(price>=100000?'\n- This is a big purchase. Consider asking a financial adviser.':'')}
+function localCoach(m){
+  const ms=allMonths();const i=ms.indexOf(m);const prev=i>0?ms[i-1]:null;
+  const S=stats(TX.filter(t=>pm(t)===m)),P=prev?stats(TX.filter(t=>pm(t)===prev)):null;
+  const cat=Sx=>{const o={};for(const g of groupBy(Sx.spendTx,t=>t.cat))o[g.k]=g.s;return o},Cm=cat(S),Cp=P?cat(P):{};
+  const good=[],bad=[];
+  if(S.inS){const rate=Math.round((S.inS-S.out)/S.inS*100);(rate>=saveTarget?good:bad).push('you kept '+rate+'% of your income (target '+saveTarget+'%)')}
+  if(invGoal){(S.inv>=invGoal?good:bad).push(S.inv>=invGoal?'you invested '+inr(S.inv)+', above your '+inr(invGoal)+' goal':'you invested '+inr(S.inv)+', '+inr(invGoal-S.inv)+' short of your '+inr(invGoal)+' goal')}
+  if(P&&P.spent){const d=S.spent-P.spent;if(Math.abs(d)>=500)(d<0?good:bad).push('spending was '+inr(Math.abs(d))+(d<0?' lower':' higher')+' than '+ymLabel(prev))}
+  const dl=Object.keys(Cm).map(k=>({k,d:Cm[k]-(Cp[k]||0),p:Cp[k]||0})).filter(x=>Cp[x.k]!=null);
+  const up=dl.filter(x=>x.d>=500&&x.d>=x.p*.2).sort((a,b)=>b.d-a.d)[0],dn=dl.filter(x=>x.d<=-500).sort((a,b)=>a.d-b.d)[0];
+  if(dn)good.push(dn.k+' dropped by '+inr(-dn.d));if(up)bad.push(up.k+' rose by '+inr(up.d));
+  const over=Object.keys(budgets).filter(k=>budgets[k]>0&&Cm[k]>budgets[k]).map(k=>k+' ('+inr(Cm[k]-budgets[k])+' over)');if(over.length)bad.push('over budget: '+over.slice(0,3).join(', '));
+  let act;if(up)act='keep '+up.k+' near '+inr(up.p)+' next month. That saves about '+inr(up.d)+'.';else if(over.length)act='trim the categories that crossed their budget, or raise the budget if it was set too low.';else if(S.inS&&Math.round((S.inS-S.out)/S.inS*100)<saveTarget)act='move '+inr(Math.max(1000,Math.round((saveTarget/100*S.inS-(S.inS-S.out))/1000)*1000))+' to savings on salary day, before you spend.';else act='keep the same pace, and consider raising your monthly investment a little.';
+  return 'Went well: '+(good.length?good.join('; ')+'.':'nothing stands out yet.')+'\nGot worse: '+(bad.length?bad.join('; ')+'.':'nothing major.')+'\nDo this next month: '+act}
+function localExplain(t){
+  const same=TX.filter(x=>x.id!==t.id&&x.mkey===t.mkey&&x.type===t.type);const D=details(t);
+  const avg=same.length?same.reduce((a,x)=>a+x.amount,0)/same.length:0;
+  const dup=same.find(x=>x.amount===t.amount&&Math.abs(+x.date-+t.date)<=2*864e5);
+  const l1='This is a '+(D.method&&D.method!=='Other'?D.method+' ':'')+(t.type==='debit'?'payment to ':'receipt from ')+t.merchant+' ('+t.cat+')'+(same.length?'. You have had '+same.length+' other one'+(same.length>1?'s':'')+' with them, about '+inr(avg)+' each.':'. This is the first time they appear in your statements.');
+  const l2=dup?'It looks like a possible duplicate: the same amount went to them on '+dShort(dup.date)+'.':avg&&t.amount>avg*1.8?'This is '+(t.amount/avg).toFixed(1)+' times your usual amount with them.':!same.length&&t.amount>=5000?'It is a first-time payment of a large amount, so check that you recognise it.':'Nothing unusual compared with your history.';
+  const l3=dup?'If you meant to pay only once, ask them for a refund.':t.src==='default'?'The app could not sort it. Pick a category above and it will remember.':t.cat==='Transfers to People'&&t.type==='debit'?'Tag it (rent, family, a shop) so it is counted in the right place.':'No action needed.';
+  return l1+'\n'+l2+'\n'+l3}
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
