@@ -2433,7 +2433,7 @@ const rndS=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(
 let lockEl=null,hiddenAt=0;
 function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
   const d=lockEl=document.createElement('div');d.className='lock';d.setAttribute('role','dialog');d.setAttribute('aria-label','Money Map is locked');
-  d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"><div class="lerr" id="pinErr" role="alert"></div>'+(L.cred?'<button class="ibtn soft" id="bioBtn">👆 Use fingerprint</button>':'')+'<button class="link" id="forgot" style="margin-top:12px">Forgot PIN?</button></div>';
+  d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><div id="pinWrap"'+(L.cred?' hidden':'')+'><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"></div><div class="lerr" id="pinErr" role="alert">'+(L.cred?'Touch the fingerprint sensor':'')+'</div>'+(L.cred?'<button class="ibtn" id="bioBtn">👆 Use fingerprint</button><button class="link" id="usePin" style="margin-top:8px">Use PIN instead</button>':'')+'<button class="link" id="forgot" style="margin-top:12px">Forgot PIN?</button></div>';
   document.body.appendChild(d);document.body.classList.add('locked');
   const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');save('mm.lockFail',null);setTimeout(invAlert,200)};
   const err=$('#pinErr'),pin=$('#pinIn');let busy=false;
@@ -2444,10 +2444,11 @@ function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
     const f=load('mm.lockFail')||{n:0};f.n=(f.n||0)+1;if(f.n>=5){f.until=Date.now()+Math.min(300,30*Math.pow(2,Math.floor(f.n/5)-1))*1000}save('mm.lockFail',f);
     pin.value='';err.textContent=f.until&&f.until>Date.now()?'':'Wrong PIN';busy=false;tick()};
   pin.oninput=()=>{if(pin.value.length>=L.n)check()};pin.onkeydown=e=>{if(e.key==='Enter'&&pin.value.length>=4)check()};
-  const bio=async()=>{if(!L.cred)return;try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){err.textContent='Fingerprint not recognised. Use your PIN.'}};
-  if(L.cred)$('#bioBtn').onclick=bio;
+  const showPin=()=>{$('#pinWrap').hidden=false;const u=$('#usePin');if(u)u.hidden=true;if(!wait())pin.focus()};
+  const bio=async()=>{if(!L.cred)return;err.textContent='Touch the fingerprint sensor';try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){err.textContent='Fingerprint not recognised. Enter your PIN, or try again.';showPin()}};
+  if(L.cred){$('#bioBtn').onclick=bio;$('#usePin').onclick=()=>{err.textContent='';showPin()}}
   $('#forgot').onclick=()=>{err.innerHTML=(L.cred?'Use your fingerprint to unlock, then set a new PIN in Settings. ':'')+'If you can\'t unlock, clear this app\'s data in your phone settings or reinstall it. Your data on this phone will be erased, so restore from a backup file.'};
-  setTimeout(()=>{tick();if(!wait()){pin.focus();if(L.cred)bio()}},60);
+  setTimeout(()=>{tick();if(L.cred)bio();else if(!wait())pin.focus()},60);
   return true}
 /* hide data in the app switcher, and lock again after 1 minute away */
 document.addEventListener('visibilitychange',()=>{const L=load('mm.lock');if(!L)return;
