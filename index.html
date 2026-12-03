@@ -1107,7 +1107,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
-  h+=gsyncCard()+reportReadyCard()+needsLookCard()+salaryChkCard();
+  h+=gsyncCard()+reportReadyCard()+needsLookCard()+salaryChkCard()+safeCard();
   h+=trackCard()+(budgetRows(latestMonth()||'').length?budgetCard():'')+investCard()+healthCard();
   h+='<details class="omore"'+(load('mm.omore')?' open':'')+'><summary>More for this period<small>report, categories, month by month, top places, recent</small></summary><div class="view">';
   h+='<div class="card aibar"><p><b>📊 Monthly report</b><br><span class="sub">One page for the month: save as PDF or share on WhatsApp.</span></p><button class="ibtn" id="repOv">Open report</button></div>';
@@ -1362,9 +1362,9 @@ function upcoming(days){const today=new Date();today.setHours(0,0,0,0);const fro
 function bankBalance(){let s=0,n=0,asOf=null;for(const a of accounts()){if(isCardAcct(a))continue;const lb=TX.filter(t=>t.acct===a&&t.bal!=null).sort((x,y)=>y.date-x.date||y.seq-x.seq)[0];if(lb){s+=lb.bal;n++;if(!asOf||lb.date>asOf)asOf=lb.date}}return n?{s,asOf}:null}
 
 /* ---------- forecast ---------- */
-function forecast(){
-  const now=new Date();const m=cyc(now);const T=TX.filter(t=>cyc(t.date)===m);if(!T.length)return null;
-  const last=lastDataDate();if(cyc(last)!==m)return null;const B=cycBounds(m);
+function forecast(any){
+  const now=new Date();const m=cyc(now);const T=TX.filter(t=>cyc(t.date)===m);if(!T.length&&!any)return null;
+  const last=lastDataDate();if(cyc(last)!==m&&!any)return null;const B=cycBounds(m);
   const spent=T.filter(isSpend).reduce((a,t)=>a+t.amount-splitShare(t),0);
   const left=Math.max(0,Math.round((+B.e-+last)/864e5));
   const rec=recurringAll();const recKeys=new Set(rec.map(r=>r.key.split('|')[0]));
@@ -1521,6 +1521,20 @@ function upcomingCard(){
   return '<div class="card"><div class="chead"><h3>📅 Coming up · next 30 days</h3><span class="sub num">'+inr(os)+' due</span></div>'+
    (bb?'<div class="ivsum '+(low?'bad':'ok')+'">'+(low?'⚠️ Your balance runs short by <b>'+inr(-sf.b)+'</b> around '+esc(dShort(sf.r.next))+' ('+esc(sf.r.t.merchant)+'). Balance now '+inr(bb.s)+'.':'✅ Balance '+inr(bb.s)+(inc.length?' plus salary on '+esc(dShort(inc[0].next)):'')+' covers the '+inr(os)+' due.')+'</div>':'')+
    (U.length?U.map(r=>'<div class="upc'+(r.next<new Date(new Date().setHours(0,0,0,0))?' late':'')+'"><span class="ud"><b>'+r.next.getDate()+'</b>'+esc(r.next.toLocaleString('en-IN',{month:'short'}))+'</span>'+avatar(r.t.cat)+'<span class="t"><b>'+esc(r.t.merchant)+'</b><small>'+esc(r.t.cat)+' · every month around the '+ord(r.day)+'</small></span><b class="num '+(r.type==='credit'?'pos':'')+'">'+(r.type==='credit'?'+':'−')+inr(r.avg)+'</b></div>').join(''):'<p class="empty">Upload 2+ months to predict regular payments.</p>')+'</div>';
+}
+function safeCard(){
+  const bb=bankBalance();const F=forecast(true);if(!bb||!F)return '';
+  const today=new Date();today.setHours(0,0,0,0);const from=+today>+bb.asOf?today:bb.asOf;
+  const days=Math.max(1,Math.round((+F.end-+from)/864e5)+1);
+  const free=bb.s-F.dueS;const per=free/days;const usual=F.daily;const ok=free>0&&per>=usual;
+  const stale=(+today-+bb.asOf)/864e5>=5;
+  return '<div class="card"><div class="chead"><h3>💸 Safe to spend today</h3><span class="sub">'+days+' day'+(days>1?'s':'')+' to '+esc(dShort(F.end))+'</span></div>'+
+   '<div class="big num" style="font-size:34px;font-weight:800">'+inr(Math.max(0,Math.round(per)))+'</div>'+
+   '<div class="ivrow"><span>🏦 Bank balance<small>as of '+esc(dShort(bb.asOf))+'</small></span><b class="num">'+inr(bb.s)+'</b></div>'+
+   '<div class="ivrow"><span>🧾 Regular payments still due<small>rent, EMIs, bills, SIPs till '+esc(dShort(F.end))+'</small></span><b class="num neg">−'+inr(F.dueS)+'</b></div>'+
+   '<div class="ivrow"><span>✅ Free to spend<small>divided over '+days+' day'+(days>1?'s':'')+'</small></span><b class="num">'+inr(Math.max(0,free))+'</b></div>'+
+   '<div class="ivsum '+(ok?'ok':'bad')+'">'+(free<=0?'⚠️ Payments due ('+inr(F.dueS)+') are more than your balance. Keep to essentials until money comes in.':ok?'✅ You usually spend about '+inr(usual)+' a day on everyday things, so you are comfortably inside this.':'⚠️ You usually spend about '+inr(usual)+' a day, which is more than this. Go slower on extras.')+'</div>'+
+   (stale?'<p class="sub" style="margin:6px 2px 0">Balance is from '+esc(dShort(bb.asOf))+'. Sync Gmail alerts or add a newer statement for a fresher number.</p>':'')+'</div>';
 }
 function forecastCard(){
   const F=forecast();if(!F)return '';const over=F.prevAvg&&F.fc>F.prevAvg*1.1;
