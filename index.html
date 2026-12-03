@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script>/* start the fingerprint prompt before anything heavy loads */
+try{var L0=JSON.parse(localStorage.getItem('mm.lock')||'null');if(L0){document.documentElement.classList.add('locked');
+if(L0.cred&&navigator.credentials){window.__bio=navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L0.cred),function(c){return c.charCodeAt(0)})}],userVerification:'required',timeout:60000}});window.__bio.catch(function(){})}}}catch(e){}
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#edf1ee">
@@ -222,7 +225,7 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
 .goal{padding:10px 0;border-bottom:1px solid var(--line)}.goal:last-child{border:0}.goal .top{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px}.goal .top small{color:var(--mut)}.goal>small{color:var(--mut);font-size:12px}
 .report .rhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}.report .rhead div{flex:1}.report .rhead small{display:block;color:var(--mut)}.report .rhead .sel{font-size:12px}
 .rlogo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#5b5bf6,#a855f7,#ec4899);color:#fff;font-weight:800;font-size:20px}.rlogo.big{width:64px;height:64px;font-size:34px;border-radius:20px;margin:0 auto 10px}
-.lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center}body.locked .app,body.locked .tabbar{visibility:hidden}
+.lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center}body.locked .app,body.locked .tabbar,html.locked .app,html.locked .tabbar{visibility:hidden}
 .lbox{text-align:center;width:260px}.lbox h2{font-size:18px;margin:0 0 16px}.lbox input{width:100%;box-sizing:border-box;text-align:center;font:700 26px "Figtree",system-ui,sans-serif;letter-spacing:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);margin-bottom:8px}.lerr{color:var(--neg);font-size:13px;min-height:18px;margin-bottom:8px}
 .askA{margin-top:10px}.askA p{margin:6px 0}.ask .search input{padding-left:14px}
 .sel.own{font-size:12px;padding:5px 26px 5px 9px}
@@ -2435,7 +2438,7 @@ function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
   const d=lockEl=document.createElement('div');d.className='lock';d.setAttribute('role','dialog');d.setAttribute('aria-label','Money Map is locked');
   d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><div id="pinWrap"'+(L.cred?' hidden':'')+'><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"></div><div class="lerr" id="pinErr" role="alert">'+(L.cred?'Touch the fingerprint sensor':'')+'</div>'+(L.cred?'<button class="ibtn" id="bioBtn">👆 Use fingerprint</button><button class="link" id="usePin" style="margin-top:8px">Use PIN instead</button>':'')+'<button class="link" id="forgot" style="margin-top:12px">Forgot PIN?</button></div>';
   document.body.appendChild(d);document.body.classList.add('locked');
-  const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');save('mm.lockFail',null);setTimeout(invAlert,200)};
+  const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');document.documentElement.classList.remove('locked');save('mm.lockFail',null);setTimeout(invAlert,200)};
   const err=$('#pinErr'),pin=$('#pinIn');let busy=false;
   const wait=()=>{const f=load('mm.lockFail')||{n:0,t:0};const w=f.until-Date.now();return w>0?Math.ceil(w/1000):0};
   const tick=()=>{const w=wait();if(w){pin.disabled=true;err.textContent='Too many tries. Wait '+w+'s.';setTimeout(tick,1000)}else{pin.disabled=false;if(/Wait/.test(err.textContent))err.textContent='';pin.focus()}};
@@ -2445,10 +2448,10 @@ function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
     pin.value='';err.textContent=f.until&&f.until>Date.now()?'':'Wrong PIN';busy=false;tick()};
   pin.oninput=()=>{if(pin.value.length>=L.n)check()};pin.onkeydown=e=>{if(e.key==='Enter'&&pin.value.length>=4)check()};
   const showPin=()=>{$('#pinWrap').hidden=false;const u=$('#usePin');if(u)u.hidden=true;if(!wait())pin.focus()};
-  const bio=async()=>{if(!L.cred)return;err.textContent='Touch the fingerprint sensor';try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){err.textContent='Fingerprint not recognised. Enter your PIN, or try again.';showPin()}};
+  const bio=async()=>{if(!L.cred)return;err.textContent='Touch the fingerprint sensor';try{const early=window.__bio;window.__bio=null;if(early)await early;else await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){err.textContent='Fingerprint not recognised. Enter your PIN, or try again.';showPin()}};
   if(L.cred){$('#bioBtn').onclick=bio;$('#usePin').onclick=()=>{err.textContent='';showPin()}}
   $('#forgot').onclick=()=>{err.innerHTML=(L.cred?'Use your fingerprint to unlock, then set a new PIN in Settings. ':'')+'If you can\'t unlock, clear this app\'s data in your phone settings or reinstall it. Your data on this phone will be erased, so restore from a backup file.'};
-  setTimeout(()=>{tick();if(L.cred)bio();else if(!wait())pin.focus()},60);
+  tick();if(L.cred)bio();else if(!wait())pin.focus();
   return true}
 /* hide data in the app switcher, and lock again after 1 minute away */
 document.addEventListener('visibilitychange',()=>{const L=load('mm.lock');if(!L)return;
@@ -2827,6 +2830,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 importDepHash();
 if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/630650976034/Nujhat Pravin /UPI/State'));if(!userRules[k]){userRules[k]='Rent & Housing';save('mm.rules.v1',userRules)}
   PLAN.forEach(x=>{if(/^rent$/i.test(x.n)&&!/nujhat/i.test(x.w||''))x.w=((x.w||'')+',nujhat').replace(/^,/,'');if(/^home$/i.test(x.n)&&!x.c&&!x.w){x.n='Parents (home)';x.c='Parents & Family'}});save('mm.plan.v1',PLAN);save('mm.mig.rent1',1)}
+lockScreen();
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
