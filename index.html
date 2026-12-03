@@ -242,6 +242,9 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
 .report .rhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}.report .rhead div{flex:1}.report .rhead small{display:block;color:var(--mut)}.report .rhead .sel{font-size:12px}
 .rlogo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#5b5bf6,#a855f7,#ec4899);color:#fff;font-weight:800;font-size:20px}.rlogo.big{width:64px;height:64px;font-size:34px;border-radius:20px;margin:0 auto 10px}
 .logo svg{width:68%;height:68%;display:block}
+.aq{margin:8px 0 6px auto;max-width:86%;width:fit-content;background:var(--acc);color:#fff;padding:9px 13px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.35}
+.aa{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45;margin:6px 0 10px}.aa p{margin:0 0 6px}.aa p:last-child{margin:0}.aib{margin:3px 0 3px 2px}
+.aiv{display:inline-block;font-weight:800;font-size:15px;padding:4px 12px;border-radius:999px;margin:0 0 8px}.aiv.yes{background:var(--accbg);color:var(--pos)}.aiv.wait{background:var(--goldbg);color:#b7791f}.aiv.no{background:#fde8e6;color:var(--neg)}
 .lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center}body.locked .app,body.locked .tabbar,html.locked .app,html.locked .tabbar{visibility:hidden}
 .lbox{text-align:center;width:260px}.lbox h2{font-size:18px;margin:0 0 16px}.lbox input{width:100%;box-sizing:border-box;text-align:center;font:700 26px "Figtree",system-ui,sans-serif;letter-spacing:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);margin-bottom:8px}.lerr{color:var(--neg);font-size:13px;min-height:18px;margin-bottom:8px}
 .askA{margin-top:10px}.askA p{margin:6px 0}.ask .search input{padding-left:14px}
@@ -424,7 +427,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
       </div>
       <div class="row" id="upClose" style="justify-content:space-between;margin-bottom:12px" hidden><b>Add statements</b><button class="x" id="closeUp" aria-label="Close">✕</button></div>
       <label class="drop" id="drop">
-        <input type="file" id="file" multiple accept=".pdf,.csv,.xls,.xlsx,.txt">
+        <input type="file" id="file" multiple accept=".pdf,.csv,.xls,.xlsx,.txt,image/*">
         <div class="dic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div>
         <b>Tap to upload or drop files here</b>
         <span>PDF, Excel or CSV · Axis, HDFC, SBI, ICICI, Kotak &amp; more · add several months at once</span>
@@ -913,7 +916,7 @@ async function handleFiles(list,pw){
     try{
 
 
-      let tx;if(/\.pdf$/i.test(f.name)){const tries=pw?[pw]:[undefined,...PWS];let le=null;for(const p of tries){try{tx=await readPdf(f,p);if(p&&!PWS.includes(p)){PWS.unshift(p);save('mm.pw',PWS)}break}catch(e){if(e&&e.name==='PasswordException'){le=e;continue}throw e}}if(!tx)throw le}else tx=await readSheet(f);
+      let tx;if(/^image\//.test(f.type||'')||/\.(png|jpe?g|webp)$/i.test(f.name)){tx=await aiReadImage(f)}else if(/\.pdf$/i.test(f.name)){const tries=pw?[pw]:[undefined,...PWS];let le=null;for(const p of tries){try{tx=await readPdf(f,p);if(p&&!PWS.includes(p)){PWS.unshift(p);save('mm.pw',PWS)}break}catch(e){if(e&&e.name==='PasswordException'){le=e;continue}throw e}}if(!tx)throw le}else tx=await readSheet(f);
       if(tx.cas){addCAS(tx.cas,f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+esc(tx.cas.src)+' CAS, portfolio '+inr(tx.cas.total)+' on '+esc(dShort(new Date(tx.cas.asOf)))+'. Net worth updated (Plan tab).</span>');continue}
       const n=addTx(tx,f.name);
       if(tx.length){files.push(f.name);msgs.push('<span class="ok">✓ '+esc(f.name)+': '+tx.length+' transactions'+(n<tx.length?' ('+(tx.length-n)+' duplicates skipped)':'')+'</span>')}
@@ -982,7 +985,7 @@ async function aiReadPdf(){
   const st=$('#status');const msgs=[];
   try{
     for(const u of unreadable.splice(0)){
-      const text=u.lines.map(l=>l.cells.map(c=>c.s).join(' | ')).filter(Boolean);
+      const text=u.lines.map(l=>l.cells.map(c=>c.s).join(' | ')).filter(Boolean).map(x=>sampleFn&&sampleFn.isKey?x.replace(/\b\d{9,}\b/g,'#'):x);
       const all=[];
       for(let s=0;s<text.length;s+=170){
         st.innerHTML='<span class="spin"></span>Claude is reading '+esc(u.name)+' (part '+(Math.floor(s/170)+1)+' of '+Math.ceil(text.length/170)+')…';
@@ -1107,7 +1110,7 @@ function renderOverview(){
      '<div class="hstats"><div class="hstat"><div class="l">Money in</div><div class="v num">'+inrC(S.inS)+'</div><div class="s">'+S.inN+' credits</div></div>'+
      '<div class="hstat"><div class="l">Invested</div><div class="v num">'+inrC(S.inv)+'</div><div class="s">'+(S.inS?Math.round(S.inv/S.inS*100)+'% of income':'SIPs & stocks')+'</div></div>'+
      '<div class="hstat"><div class="l">Left over</div><div class="v num">'+inrC(net)+'</div><div class="s">'+(S.inS?(net>=0?'kept '+Math.round(net/S.inS*100)+'%':'overspent'):'in − out')+'</div></div></div></div>';
-  h+=gsyncCard()+reportReadyCard()+needsLookCard()+salaryChkCard()+safeCard();
+  h+=gsyncCard()+reportReadyCard()+needsLookCard()+salaryChkCard()+safeCard()+aiCard();
   h+=trackCard()+(budgetRows(latestMonth()||'').length?budgetCard():'')+investCard()+healthCard();
   h+='<details class="omore"'+(load('mm.omore')?' open':'')+'><summary>More for this period<small>report, categories, month by month, top places, recent</small></summary><div class="view">';
   h+='<div class="card aibar"><p><b>📊 Monthly report</b><br><span class="sub">One page for the month: save as PDF or share on WhatsApp.</span></p><button class="ibtn" id="repOv">Open report</button></div>';
@@ -1282,6 +1285,7 @@ function renderSettings(){
      '<div class="setrow"><div>Budget email alerts<small>Get an email when a budget is close or crossed.</small></div><button class="ibtn ghost" id="sfMail">Set up</button></div>'+
      '<div class="setrow"><div>Credit card limits<small>Billing cycle and limit for each card.</small></div><button class="ibtn ghost" id="sfCards">Edit</button></div>'+
      '<div class="setrow"><div>Yearly expenses<small>Insurance, taxes and other once-a-year payments.</small></div><button class="ibtn ghost" id="sfYear">Edit</button></div>'+
+     '<div class="setrow"><div>AI helper<small>'+(sampleFn?(sampleFn.isKey?'On with your own key. Ask, afford, coach notes, read pictures.':'On (built in).'):'Off. Add your key to ask questions about your money.')+'</small></div><button class="ibtn ghost" data-ai="'+(sampleFn&&!sampleFn.isKey?'ask':'key')+'">'+(sampleFn&&!sampleFn.isKey?'Open':sampleFn?'Key':'Set up')+'</button></div>'+
      '<div class="setrow"><div>Needs a look<small>Transactions the app could not sort.</small></div><button class="ibtn ghost" id="sfLook">Open</button></div>'+
      '<div class="setrow"><div>Monthly report<small>One-page summary to save as PDF or share on WhatsApp.</small></div><button class="ibtn ghost" id="repb">Open</button></div>'+
      (GCID&&!inArtifact()?'<div class="setrow"><div>Sync Gmail alerts now<small>Pull new bank and card alerts.</small></div><button class="ibtn ghost" id="sfSync">Sync</button></div>':'')+'</div>';
@@ -2353,6 +2357,122 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
   if(t.dataset.chk)markChk(t.dataset.chk);else if(t.dataset.pset)setPlanAmt(t.dataset.pset,t.dataset.pv);else if(t.id==='yrEdit')openYearly();else if(t.id==='yrPlan')yearlyToPlan();
   else if(t.id==='nlOpen')openNeedsLook();else if(t.id==='cardEdit')openCards();else if(t.id==='repOpen'){save('mm.repSeen',t.dataset.m);view.month=t.dataset.m;openReport();view.month='all'}});
 
+/* ---------- AI helper (ask, afford, coach, explain, read pictures) ---------- */
+const AIM={fast:'claude-haiku-5-5',smart:'claude-sonnet-5-5'};
+function makeKeyFn(key){
+  const f=async(prompt,o={})=>{
+    const content=o.images&&o.images.length?o.images.map(i=>({type:'image',source:{type:'base64',media_type:i.type,data:i.data}})).concat([{type:'text',text:prompt}]):prompt;
+    const body={model:o.tier==='smart'?AIM.smart:AIM.fast,max_tokens:o.max||8000,messages:[{role:'user',content}]};
+    if(o.system)body.system=o.system;
+    let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)})}catch(e){const er=new Error('Could not reach the AI service. Check your internet.');er.code='offline';throw er}
+    if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}const er=new Error(r.status===401?'The AI key was not accepted. Check it in Settings.':r.status===429?'The AI service is busy. Try again in a minute.':(m||'AI service error '+r.status));er.code=r.status===401?'bad_key':r.status===429?'rate_limited':'http';throw er}
+    const j=await r.json();return{text:(j.content||[]).map(c=>c.text||'').join('')}};
+  f.isKey=true;return f}
+function aiInit(){if(!sampleFn){const k=load('mm.aikey');if(k&&typeof k==='string')sampleFn=makeKeyFn(k)}}
+async function aiText(prompt,o={}){
+  if(!sampleFn)throw Object.assign(new Error('AI helper is not set up yet.'),{code:'noai'});
+  const r=await sampleFn(sampleFn.isKey?prompt:(o.system?o.system+'\n\n'+prompt:prompt),{modelTier:'default',system:o.system,tier:o.tier,images:o.images,max:o.max});
+  return (typeof r==='string'?r:(r&&r.text)||'').trim()}
+const aiMask=(s,n)=>String(s||'').replace(/[A-Za-z0-9._-]+@[A-Za-z0-9]+/g,'upi-id').replace(/\d{5,}/g,'#').replace(/\s+/g,' ').trim().slice(0,n||48);
+const AI_SYS='You are the money assistant inside Money Map, a personal finance app for one person in India. Use only the data provided. Be concrete: quote rupee amounts and months. Be brief and plain, no jargon, no headings. If the data cannot answer the question, say what is missing. You are not a licensed financial adviser: for a big decision add one short reminder to check with one. Never invent numbers.';
+function aiCtx(){
+  const L=[];const today=new Date();
+  L.push('Today is '+ymd(today)+'. All amounts are Indian rupees (INR). Months run '+(view.cycle?'from salary day (last day of the month) to the day before the next salary':'as calendar months')+'.');
+  try{for(const m of allMonths().slice(-8)){const S=stats(TX.filter(t=>pm(t)===m));const cats=groupBy(S.spendTx,t=>t.cat).slice(0,8).map(g=>g.k+' '+Math.round(g.s)).join(', ');L.push('Month '+m+': money in '+Math.round(S.inS)+', spent '+Math.round(S.spent)+', invested '+Math.round(S.inv)+(cats?'. Biggest: '+cats:''))}}catch(e){}
+  try{const bb=bankBalance();const F=forecast(true);if(bb)L.push('Bank balance '+Math.round(bb.s)+' as of '+ymd(bb.asOf)+'.');if(F)L.push('Regular payments still due before '+ymd(F.end)+': '+Math.round(F.dueS)+'. Usual everyday spend: '+Math.round(F.daily)+' a day.')}catch(e){}
+  try{if(PLAN.length)L.push('Monthly plan: '+PLAN.map(p=>p.n+' '+p.a+(p.k==='inv'?' (invest)':'')).join('; '))}catch(e){}
+  try{const b=Object.entries(budgets).filter(([k,v])=>v>0);if(b.length)L.push('Budgets: '+b.map(([k,v])=>k+' '+v).join('; '))}catch(e){}
+  try{if(GOALS.length)L.push('Goals: '+GOALS.map(g=>g.name+' target '+g.target+' saved '+g.saved+(g.date?' by '+g.date:'')).join('; '))}catch(e){}
+  try{if(HOME&&HOME.price)L.push('Home goal: price '+HOME.price+', down payment '+HOME.pct+'%, saved '+(HOME.saved||0)+'.')}catch(e){}
+  try{const lr=loanRemaining();if(lr)L.push('Loans outstanding: '+Math.round(lr)+'.');const fd=fdVal(),rd=rdVal();if(fd||rd)L.push('Fixed deposits '+Math.round(fd)+', recurring deposits '+Math.round(rd)+'.');const nw=Object.entries(NW).filter(([k,v])=>v!==''&&v!=null).map(([k,v])=>k+' '+v);if(nw.length)L.push('Assets entered by the user (mf = mutual funds and stocks, us = US stocks, gold, pf = PF/PPF/NPS, fd = other savings, owe = money owed): '+nw.join(', '))}catch(e){}
+  try{const R=recurringAll().filter(r=>r.type==='debit').sort((a,b)=>b.avg-a.avg).slice(0,12);if(R.length)L.push('Recurring payments: '+R.map(r=>aiMask(r.t.merchant)+' '+Math.round(r.avg)+' around day '+r.day).join('; '))}catch(e){}
+  const cut=+today-150*864e5;const T=TX.filter(t=>+t.date>=cut&&t.cat!=='Self Transfer').sort((a,b)=>b.date-a.date).slice(0,450);
+  L.push('Transactions from the last 150 days (date|amount with minus for money out|category|name):\n'+T.map(t=>ymd(t.date)+'|'+(t.type==='debit'?'-':'')+Math.round(t.amount)+'|'+t.cat+'|'+aiMask(t.merchant)).join('\n'));
+  return L.join('\n')}
+function aiHtml(s){const v=/^\s*verdict:\s*(yes|wait|no)/i.exec(s);
+  return (v?'<div class="aiv '+v[1].toLowerCase()+'">'+(v[1].toLowerCase()==='yes'?'✅ ':v[1].toLowerCase()==='wait'?'⏳ ':'⛔ ')+esc(v[1][0].toUpperCase()+v[1].slice(1).toLowerCase())+'</div>':'')+
+  esc(v?s.replace(/^\s*verdict:\s*\w+[^\n]*\n?/i,''):s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split('\n').map(l=>/^\s*[-•*]\s+/.test(l)?'<div class="aib">• '+l.replace(/^\s*[-•*]\s+/,'')+'</div>':l.trim()?'<p>'+l+'</p>':'').join('')}
+let AIH=[];
+const AIQ=['Where can I cut ₹5,000 a month?','Why did my spending change last month?','How much went on food delivery this year?','Am I saving enough for the home down payment?'];
+async function aiAsk(q){
+  const hist=AIH.slice(-6).map(x=>'Q: '+x.q+'\nA: '+x.a).join('\n\n');
+  const a=await aiText('Their data:\n'+aiCtx()+'\n\n'+(hist?'Earlier in this chat:\n'+hist+'\n\n':'')+'Question: '+q+'\n\nAnswer in under 120 words.',{system:AI_SYS,tier:'smart',max:900});
+  AIH.push({q,a});return a}
+async function aiAfford(what,price){
+  return aiText('Their data:\n'+aiCtx()+'\n\nThey are thinking about: '+what+(price?' costing about ₹'+price:'')+'.\nDecide if they can afford it now. Start with one line exactly like "Verdict: Yes", "Verdict: Wait" or "Verdict: No". Then 3 or 4 short bullet lines, each starting with "- ", using their real numbers (balance, payments due, free money per day, plan, goals, emergency cushion, deposits). If the verdict is not Yes, finish with one line starting "- Instead:" with a safer option. If the price is missing, say what price range would still be fine.',{system:AI_SYS,tier:'smart',max:900})}
+function aiCoachMonth(){const ms=fullMonths();return view.month!=='all'?view.month:(ms[ms.length-1]||allMonths().slice(-1)[0])}
+async function aiCoach(m){
+  const a=await aiText('Their data:\n'+aiCtx()+'\n\nWrite a short coach note for the month '+m+' (about 110 words). Compare it with the months before. Use exactly these three labels, each on its own line: "Went well:", "Got worse:", "Do this next month:". Give one specific action with a rupee amount.',{system:AI_SYS,tier:'smart',max:700});
+  const c=load('mm.coach.v1')||{};c[m]=a;save('mm.coach.v1',c);return a}
+async function aiExplain(t){
+  const same=TX.filter(x=>x.id!==t.id&&x.mkey===t.mkey&&x.type===t.type).sort((a,b)=>b.date-a.date).slice(0,8);
+  const catAvg=(()=>{const m=TX.filter(x=>x.cat===t.cat&&x.type===t.type&&x.id!==t.id);return m.length?m.reduce((a,x)=>a+x.amount,0)/m.length:0})();
+  return aiText('A transaction in the person\'s bank account:\n'+ymd(t.date)+' | '+(t.type==='debit'?'money out':'money in')+' ₹'+Math.round(t.amount)+' | category '+t.cat+' | name '+aiMask(t.merchant)+' | bank narration '+aiMask(t.desc,110)+'\nEarlier payments to the same name: '+(same.length?same.map(x=>ymd(x.date)+' ₹'+Math.round(x.amount)).join('; '):'none')+'\nAverage amount in this category: ₹'+Math.round(catAvg)+'\n\nIn three short lines: what this most likely is, whether it looks unusual against their history, and what they should do about it (if anything). If it looks like a duplicate, a failed-and-retried payment or a free-trial renewal, say so.',{system:AI_SYS,tier:'fast',max:400})}
+function aiBusy(btn,on,label){if(!btn)return;btn.disabled=on;if(on){btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Thinking…'}else btn.innerHTML=btn.dataset.t||label||btn.innerHTML}
+function openAIKey(){
+  const has=!!load('mm.aikey');
+  openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">Ask questions about your money, check if you can afford something, get a monthly coach note, explain odd payments and read screenshots of statements.</div></div>'+
+   '<div class="ivsum ok" style="margin:0 0 12px">🔒 Works with your own Anthropic key. It stays on this phone and is never put into backups. Each question usually costs a rupee or less.</div>'+
+   '<div class="lab">Your Anthropic API key</div><input class="inp fld" id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="">'+
+   '<p class="sub" style="margin:2px 2px 10px">Get one at console.anthropic.com → API keys.</p>'+
+   '<div class="lab">What is sent when you use it</div><p class="sub" style="margin:0 2px 12px">Category totals, balance, plan and goals, and merchant names with amounts and dates. Account numbers, long reference numbers and UPI IDs are removed first. Nothing is sent until you tap a button.</p>'+
+   '<div class="more"><button class="ibtn" id="aiKeySave">Save and test</button>'+(has?' <button class="ibtn ghost" id="aiKeyDel">Remove key</button>':'')+'</div><div class="sub" id="aiKeyMsg" style="margin:10px 2px 0"></div>');
+  $('#aiKeySave').onclick=async()=>{const k=$('#aiKey').value.trim();const m=$('#aiKeyMsg');if(!/^sk-/.test(k)){m.textContent='That does not look like an API key. It starts with sk-.';return}
+    const b=$('#aiKeySave');b.disabled=true;m.innerHTML='<span class="spin"></span>Testing…';
+    try{const f=makeKeyFn(k);const r=await f('Reply with the word OK.',{max:10});if(!/ok/i.test(r.text))throw new Error('Unexpected reply');save('mm.aikey',k);sampleFn=f;toast('AI helper is on.');render();openAI('ask')}
+    catch(e){m.textContent=(e&&e.message)||'Could not test the key.';b.disabled=false}};
+  if($('#aiKeyDel'))$('#aiKeyDel').onclick=()=>{save('mm.aikey','');if(sampleFn&&sampleFn.isKey)sampleFn=null;AIH=[];closeSheet();render();toast('AI key removed from this phone.')};
+}
+function openAI(mode){
+  if(!sampleFn){openAIKey();return}
+  if(mode==='key'){openAIKey();return}
+  mode=mode||'ask';const tabs=[['ask','💬 Ask'],['afford','🛒 Can I afford it?'],['coach','📝 Coach note']];
+  openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
+   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>');
+  $('#shbody').querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>openAI(b.dataset.aim));
+  const body=$('#aiBody');
+  if(mode==='ask'){
+    body.innerHTML='<div id="aiLog">'+AIH.map(x=>'<div class="aq">'+esc(x.q)+'</div><div class="aa">'+aiHtml(x.a)+'</div>').join('')+'</div>'+
+      (AIH.length?'':'<div class="chips" style="flex-wrap:wrap;margin:0 0 10px">'+AIQ.map(q=>'<button class="chip" data-aiq="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
+      '<textarea class="inp fld" id="aiQ" rows="2" placeholder="Ask about your money…" style="resize:none"></textarea><div class="more" style="margin-top:8px"><button class="ibtn" id="aiGo">Ask</button>'+(AIH.length?' <button class="ibtn ghost" id="aiClr">New chat</button>':'')+'</div>';
+    const go=async(q)=>{q=(q||$('#aiQ').value).trim();if(!q)return;const b=$('#aiGo');aiBusy(b,true);$('#aiLog').insertAdjacentHTML('beforeend','<div class="aq">'+esc(q)+'</div><div class="aa" id="aiPend"><span class="spin"></span>Thinking…</div>');
+      try{const a=await aiAsk(q);openAI('ask');const l=$('#aiLog');if(l)l.lastElementChild.scrollIntoView({block:'nearest'})}catch(e){const p=$('#aiPend');if(p)p.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not answer.')+'</span>';aiBusy(b,false)}};
+    $('#aiGo').onclick=()=>go();body.querySelectorAll('[data-aiq]').forEach(b=>b.onclick=()=>go(b.dataset.aiq));
+    if($('#aiClr'))$('#aiClr').onclick=()=>{AIH=[];openAI('ask')};
+  }else if(mode==='afford'){
+    body.innerHTML='<div class="lab">What are you thinking of buying or doing?</div><input class="inp fld" id="aiWhat" placeholder="e.g. iPhone, a trip to Goa, buy gold with my FD">'+
+      '<div class="lab">About how much (₹)</div><input class="inp fld" id="aiPrice" type="number" inputmode="numeric" placeholder="optional"><div class="more" style="margin-top:10px"><button class="ibtn" id="aiGo">Check</button></div><div id="aiOut" class="aa" style="margin-top:12px" hidden></div>';
+    $('#aiGo').onclick=async()=>{const w=$('#aiWhat').value.trim();if(!w){toast('Type what you want to buy.');return}const b=$('#aiGo'),o=$('#aiOut');aiBusy(b,true);o.hidden=false;o.innerHTML='<span class="spin"></span>Checking your money…';
+      try{o.innerHTML=aiHtml(await aiAfford(w,$('#aiPrice').value))}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not check.')+'</span>'}aiBusy(b,false)};
+  }else{
+    const m=aiCoachMonth();const c=(load('mm.coach.v1')||{})[m];
+    body.innerHTML='<div class="sub" style="margin:0 2px 8px">Coach note for <b>'+esc(m?ymLabel(m):'this month')+'</b></div><div id="aiOut" class="aa"'+(c?'':' hidden')+'>'+(c?aiHtml(c):'')+'</div><div class="more" style="margin-top:10px"><button class="ibtn" id="aiGo">'+(c?'Write it again':'Write my coach note')+'</button></div>';
+    $('#aiGo').onclick=async()=>{if(!m){toast('Add a statement first.');return}const b=$('#aiGo'),o=$('#aiOut');aiBusy(b,true);o.hidden=false;o.innerHTML='<span class="spin"></span>Reading your month…';
+      try{o.innerHTML=aiHtml(await aiCoach(m));render()}catch(e){o.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not write it.')+'</span>'}aiBusy(b,false,'Write it again')};
+  }
+}
+function aiCard(){
+  if(!TX.length)return '';
+  if(!sampleFn)return '<div class="card"><div class="chead"><h3>🤖 AI helper</h3></div><p class="sub" style="margin:0 2px 10px">Ask questions about your money, check if you can afford something and get a monthly coach note.</p><div class="more"><button class="ibtn soft" data-ai="key">Set up AI helper</button></div></div>';
+  const m=aiCoachMonth();const c=m&&(load('mm.coach.v1')||{})[m];
+  return '<div class="card"><div class="chead"><h3>🤖 AI helper</h3></div>'+(c?'<div class="aa" style="margin:0 0 10px"><div class="sub" style="margin:0 0 4px">Coach note · '+esc(ymLabel(m))+'</div>'+aiHtml(c)+'</div>':'')+
+   '<div class="more" style="flex-wrap:wrap"><button class="ibtn soft" data-ai="ask">💬 Ask</button><button class="ibtn soft" data-ai="afford">🛒 Can I afford it?</button><button class="ibtn soft" data-ai="coach">📝 '+(c?'New':'Coach')+' note</button></div></div>'}
+function aiExplainBtn(id){
+  const t=TX.find(x=>x.id===id);if(!t)return;const root=$('#shbody');
+  const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn soft" id="aiXb">🤖 Explain this payment</button>';root.appendChild(d);
+  const out=document.createElement('div');out.className='aa';out.hidden=true;out.style.margin='10px 0 0';root.appendChild(out);
+  $('#aiXb').onclick=async()=>{if(!sampleFn){openAIKey();return}const b=$('#aiXb');aiBusy(b,true);out.hidden=false;out.innerHTML='<span class="spin"></span>Looking at your history…';
+    try{out.innerHTML=aiHtml(await aiExplain(t))}catch(e){out.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not explain.')+'</span>'}aiBusy(b,false)}}
+async function aiImgData(f){const url=URL.createObjectURL(f);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('This picture format is not supported. Use a PNG or JPG screenshot.'));i.src=url});const sc=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.85).split(',')[1]}finally{URL.revokeObjectURL(url)}}
+async function aiReadImage(f){
+  if(!sampleFn)throw new Error('Set up the AI helper (Settings) to read pictures.');
+  if(!sampleFn.isKey)throw new Error('Reading pictures needs your own AI key (Settings → AI helper).');
+  const data=await aiImgData(f);
+  const txt=await aiText('This is a screenshot or photo of a bank or credit-card statement or transaction list from India. Extract every transaction row you can read. Dates are day-first. Skip balances, totals and headings.\nReply with ONLY a JSON array: [{"date":"YYYY-MM-DD","description":"...","amount":123.45,"type":"debit"|"credit"}]. If the year is not shown use '+new Date().getFullYear()+'. If there are no transactions reply [].',{images:[{type:'image/jpeg',data}],tier:'smart',max:6000});
+  const arr=pickArray(txt)||[];const all=[];
+  for(const r of arr){const d=parseDate(r.date);const a=Math.abs(parseFloat(r.amount));if(d&&a&&(r.type==='debit'||r.type==='credit'))all.push({date:d,desc:String(r.description||'').slice(0,200),amount:a,type:r.type,bal:null})}
+  return all}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ai]');if(b){openAI(b.dataset.ai)}});
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -2786,6 +2906,7 @@ function openTx(id){
   if(t.type==='debit'){const b=document.createElement('div');b.className='more';b.innerHTML='<button class="ibtn '+(REFW[t.id]?'ghost':'soft')+'" id="refb">'+(REFW[t.id]?'✕ Stop watching for a refund':'↩️ Expecting a refund')+'</button>';$('#shbody').appendChild(b);b.innerHTML+='<button class="ibtn soft" id="splb">👥 '+(SPLIT[t.id]?'Split with '+esc(SPLIT[t.id].who)+' ('+inr(SPLIT[t.id].amt)+')':'Split')+'</button>';$('#splb').onclick=()=>openSplit(t.id);$('#refb').onclick=()=>{if(REFW[t.id])delete REFW[t.id];else REFW[t.id]=ymd(new Date());save('mm.refund.v1',REFW);openTx(t.id);render();toast(REFW[t.id]?'Watching for the refund. You\'ll be alerted if it doesn\'t arrive.':'Stopped watching.')}}
   if($('#shAll'))$('#shAll').onclick=()=>{closeSheet();go('transactions',{mkey:t.mkey,mname:t.merchant,cat:'all',type:'all',limit:80})};
   $('#shbody').querySelectorAll('.txr').forEach(b=>b.onclick=()=>openTx(b.dataset.id));
+  aiExplainBtn(id);
   {const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn ghost" id="delb" style="color:#dc2626">🗑 Delete this transaction</button>';$('#shbody').appendChild(d);$('#delb').onclick=()=>{const x=$('#delb');if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to delete';return}closeSheet();deleteTx(t.id);toast('Transaction deleted. Undo it in Loaded statements.')}}
 }
 function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on');openId=null}
@@ -2888,6 +3009,7 @@ if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/6306509760
 function hideSplash(force){const e=document.getElementById('splash');if(!e||e.dataset.go)return;const wait=force===true?0:Math.max(0,2000-performance.now());e.dataset.go=1;setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),300)},wait)}
 setTimeout(()=>hideSplash(true),8000);
 function boot(){
+aiInit();
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
