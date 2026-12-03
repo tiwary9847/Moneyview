@@ -2392,6 +2392,15 @@ function aiCtx(){
 function aiHtml(s){const v=/^\s*verdict:\s*(yes|wait|no)/i.exec(s);
   return (v?'<div class="aiv '+v[1].toLowerCase()+'">'+(v[1].toLowerCase()==='yes'?'✅ ':v[1].toLowerCase()==='wait'?'⏳ ':'⛔ ')+esc(v[1][0].toUpperCase()+v[1].slice(1).toLowerCase())+'</div>':'')+
   esc(v?s.replace(/^\s*verdict:\s*\w+[^\n]*\n?/i,''):s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split('\n').map(l=>/^\s*[-•*]\s+/.test(l)?'<div class="aib">• '+l.replace(/^\s*[-•*]\s+/,'')+'</div>':l.trim()?'<p>'+l+'</p>':'').join('')}
+function aiPacket(task){return AI_SYS+'\n\nHere is my data from Money Map (account numbers removed):\n'+aiCtx()+'\n\n'+task}
+async function aiCopyText(t){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){try{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0;top:0';document.body.appendChild(ta);ta.focus();ta.select();ok=document.execCommand('copy');ta.remove()}catch(e2){}}return ok}
+function aiCopyTask(mode){
+  if(mode==='afford'){const w=($('#aiWhat')&&$('#aiWhat').value.trim())||'a purchase';const p=$('#aiPrice')&&$('#aiPrice').value;return 'I am thinking about: '+w+(p?' costing about ₹'+p:'')+'. Decide if I can afford it now. Start with one line exactly like "Verdict: Yes", "Verdict: Wait" or "Verdict: No". Then 3 or 4 short bullet lines using my real numbers (balance, payments due, free money per day, plan, goals, emergency cushion, deposits). If the verdict is not Yes, finish with a safer option.'}
+  if(mode==='coach')return 'Write a short coach note for the month '+aiCoachMonth()+' (about 110 words). Compare it with the months before. Use exactly these three labels, each on its own line: "Went well:", "Got worse:", "Do this next month:". Give one specific action with a rupee amount.';
+  return (($('#aiQ')&&$('#aiQ').value.trim())||'Give me a short review of my money and where I can cut spending.')+'\n\nAnswer in under 120 words.'}
+async function aiCopyNow(mode,task){
+  const ok=await aiCopyText(aiPacket(task||aiCopyTask(mode)));const box=$('#aiCpBox');
+  if(!box)return;box.innerHTML=ok?'<div class="ivsum ok" style="margin:10px 0 0">✅ Copied. Open Claude, long-press the message box, tap Paste and send.<br><a class="ibtn" style="margin-top:8px;text-decoration:none" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div>':'<div class="ivsum bad" style="margin:10px 0 0">Could not copy. Allow clipboard access and try again.</div>'}
 let AIH=[];
 const AIQ=['Where can I cut ₹5,000 a month?','Why did my spending change last month?','How much went on food delivery this year?','Am I saving enough for the home down payment?'];
 async function aiAsk(q){
@@ -2427,8 +2436,9 @@ function openAI(mode){
   if(mode==='key'){openAIKey();return}
   mode=mode||'ask';const tabs=[['ask','💬 Ask'],['afford','🛒 Can I afford it?'],['coach','📝 Coach note']];
   openSheet('<div class="dhead"><h2>🤖 AI helper</h2><div class="sub">'+(!sampleFn?'Basic mode: answers are worked out on your phone and nothing is sent anywhere.':sampleFn.isKey?'Sends category totals and merchant names (no account numbers) to Claude when you tap a button.':'Answers from your data using Claude.')+'</div></div>'+
-   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>'+(sampleFn?'':'<div class="more" style="margin-top:14px"><button class="ibtn ghost" data-ai="key">Add an AI key for deeper answers</button></div>'));
+   '<div class="chips" style="margin:0 0 12px">'+tabs.map(([k,l])=>'<button class="chip'+(k===mode?' on':'')+'" data-aim="'+k+'">'+l+'</button>').join('')+'</div><div id="aiBody"></div>'+(sampleFn?'':'<div class="more" style="margin-top:14px"><button class="ibtn soft" id="aiCp">📋 Copy for Claude (free)</button></div><p class="sub" style="margin:6px 2px 0">Want a full AI answer at no extra cost? This copies your question and a summary of your money (account numbers removed). Paste it into the Claude app and it answers on your subscription.</p><div id="aiCpBox"></div><p class="sub" style="margin:10px 2px 0"><button class="link" data-ai="key">Have an AI key? Add it</button></p>'));
   $('#shbody').querySelectorAll('[data-aim]').forEach(b=>b.onclick=()=>openAI(b.dataset.aim));
+  if($('#aiCp'))$('#aiCp').onclick=()=>aiCopyNow(mode);
   const body=$('#aiBody');
   if(mode==='ask'){
     body.innerHTML='<div id="aiLog">'+AIH.map(x=>'<div class="aq">'+esc(x.q)+'</div><div class="aa">'+(x.h||aiHtml(x.a))+'</div>').join('')+'</div>'+
@@ -2457,8 +2467,9 @@ function aiCard(){
    '<div class="more" style="flex-wrap:wrap"><button class="ibtn soft" data-ai="ask">💬 Ask</button><button class="ibtn soft" data-ai="afford">🛒 Can I afford it?</button><button class="ibtn soft" data-ai="coach">📝 '+(c?'New':'Coach')+' note</button></div>'+(sampleFn?'':'<p class="sub" style="margin:8px 2px 0">Works on your phone with no key. <button class="link" data-ai="key">Add an AI key</button> for deeper answers.</p>')+'</div>'}
 function aiExplainBtn(id){
   const t=TX.find(x=>x.id===id);if(!t)return;const root=$('#shbody');
-  const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn soft" id="aiXb">🤖 Explain this payment</button>';root.appendChild(d);
+  const d=document.createElement('div');d.className='more';d.innerHTML='<button class="ibtn soft" id="aiXb">🤖 Explain this payment</button>'+(sampleFn?'':' <button class="ibtn ghost" id="aiXc">📋 Copy for Claude</button>');root.appendChild(d);
   const out=document.createElement('div');out.className='aa';out.hidden=true;out.style.margin='10px 0 0';root.appendChild(out);
+  if($('#aiXc'))$('#aiXc').onclick=async()=>{const ok=await aiCopyText(aiPacket('Explain this transaction: '+ymd(t.date)+' | '+(t.type==='debit'?'money out':'money in')+' ₹'+Math.round(t.amount)+' | category '+t.cat+' | name '+aiMask(t.merchant)+' | narration '+aiMask(t.desc,110)+'. In three short lines: what it most likely is, whether it looks unusual against my history, and what I should do.'));out.hidden=false;out.innerHTML=ok?'✅ Copied. Paste it into the Claude app. <a href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a>':'Could not copy. Allow clipboard access and try again.'};
   $('#aiXb').onclick=async()=>{const b=$('#aiXb');aiBusy(b,true);out.hidden=false;out.innerHTML='<span class="spin"></span>Looking at your history…';
     try{out.innerHTML=aiHtml(sampleFn?await aiExplain(t):localExplain(t))}catch(e){out.innerHTML='<span class="neg">'+esc((e&&e.message)||'Could not explain.')+'</span>'}aiBusy(b,false)}}
 async function aiImgData(f){const url=URL.createObjectURL(f);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('This picture format is not supported. Use a PNG or JPG screenshot.'));i.src=url});const sc=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.85).split(',')[1]}finally{URL.revokeObjectURL(url)}}
