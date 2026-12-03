@@ -2871,14 +2871,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 importDepHash();
 if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/630650976034/Nujhat Pravin /UPI/State'));if(!userRules[k]){userRules[k]='Rent & Housing';save('mm.rules.v1',userRules)}
   PLAN.forEach(x=>{if(/^rent$/i.test(x.n)&&!/nujhat/i.test(x.w||''))x.w=((x.w||'')+',nujhat').replace(/^,/,'');if(/^home$/i.test(x.n)&&!x.c&&!x.w){x.n='Parents (home)';x.c='Parents & Family'}});save('mm.plan.v1',PLAN);save('mm.mig.rent1',1)}
-function hideSplash(){const e=document.getElementById('splash');if(!e)return;e.classList.add('out');setTimeout(()=>e.remove(),300)}
-setTimeout(hideSplash,8000);
+function hideSplash(force){const e=document.getElementById('splash');if(!e||e.dataset.go)return;const wait=force===true?0:Math.max(0,2000-performance.now());e.dataset.go=1;setTimeout(()=>{e.classList.add('out');setTimeout(()=>e.remove(),300)},wait)}
+setTimeout(()=>hideSplash(true),8000);
 function boot(){
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
 render();
-booted=true;bootQ.splice(0).forEach(f=>f());requestAnimationFrame(hideSplash);
+booted=true;bootQ.splice(0).forEach(f=>f());requestAnimationFrame(()=>hideSplash());
 if(!lockEl&&TX.length)setTimeout(invAlert,250)}
 applyTheme();
 if(lockScreen())requestAnimationFrame(()=>setTimeout(boot,0));else boot();
