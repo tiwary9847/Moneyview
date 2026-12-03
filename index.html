@@ -242,6 +242,7 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
 .report .rhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}.report .rhead div{flex:1}.report .rhead small{display:block;color:var(--mut)}.report .rhead .sel{font-size:12px}
 .rlogo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#5b5bf6,#a855f7,#ec4899);color:#fff;font-weight:800;font-size:20px}.rlogo.big{width:64px;height:64px;font-size:34px;border-radius:20px;margin:0 auto 10px}
 .logo svg{width:68%;height:68%;display:block}
+#updBar{position:fixed;left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:150;background:#0e6b4e;color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}#updBar button{background:#fff;color:#0e6b4e;border:0;border-radius:999px;padding:8px 14px;font-weight:800}
 .aq{margin:8px 0 6px auto;max-width:86%;width:fit-content;background:var(--acc);color:#fff;padding:9px 13px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.35}
 .aa{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45;margin:6px 0 10px}.aa p{margin:0 0 6px}.aa p:last-child{margin:0}.aib{margin:3px 0 3px 2px}
 .aiv{display:inline-block;font-weight:800;font-size:15px;padding:4px 12px;border-radius:999px;margin:0 0 8px}.aiv.yes{background:var(--accbg);color:var(--pos)}.aiv.wait{background:var(--goldbg);color:#b7791f}.aiv.no{background:#fde8e6;color:var(--neg)}
@@ -1306,12 +1307,13 @@ function renderSettings(){
      '<div class="setrow"><div>Copy transactions<small>As CSV, to paste into Excel or Google Sheets.</small></div><button class="ibtn ghost" id="copy">Copy</button></div>'+
      '<div class="setrow"><div>Forget my category corrections<small>Also clears Claude\'s sorting.</small></div><button class="ibtn ghost" id="resetRules">Reset</button></div>'+
      '<div class="setrow"><div>Loaded statements<small>Undo the last upload or remove any one statement.</small></div><button class="ibtn ghost" id="manage">Manage</button></div>'+
+     '<div class="setrow"><div>App version<small>This copy: '+(APPV.startsWith('__')?'Claude page':'v'+APPV)+'. If something looks old or a new feature is missing, tap Update.</small></div><button class="ibtn ghost" id="appUpd">Update now</button></div>'+
      '<div class="setrow"><div>Remove loaded statements<small>Start again with new files.</small></div><button class="ibtn ghost" id="clear">Clear</button></div></div>';
   $('#v-settings').innerHTML=h;iconize($('#v-settings'));
   const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
   on('sfPlan',()=>go('plan'));on('sfMail',openBudgetMail);on('sfCards',openCards);on('sfYear',openYearly);on('sfLook',openNeedsLook);on('sfSync',()=>gmailSyncNow(true));
   on('budb',openBudgets);on('repb',openReport);on('lockb',openLock);on('bak',backup);on('copy',copyCSV);on('remind',saveReminder);on('gmSet',openGmailSetup);on('manage',openManage);
-  on('pwForget',()=>{PWS=[];save('mm.pw',PWS);render();toast('Saved passwords removed.')});
+  on('appUpd',()=>{if(!('serviceWorker' in navigator)){location.reload();return}appUpdateNow()});on('pwForget',()=>{PWS=[];save('mm.pw',PWS);render();toast('Saved passwords removed.')});
   $('#rest').onchange=e=>{if(e.target.files[0])restoreBackup(e.target.files[0])};
   $('#theme').onchange=e=>{save('mm.theme',e.target.value);applyTheme()};
   $('#exclCC').onchange=e=>{view.exclCC=e.target.checked;render()};
@@ -2525,6 +2527,9 @@ function localExplain(t){
   const l2=dup?'It looks like a possible duplicate: the same amount went to them on '+dShort(dup.date)+'.':avg&&t.amount>avg*1.8?'This is '+(t.amount/avg).toFixed(1)+' times your usual amount with them.':!same.length&&t.amount>=5000?'It is a first-time payment of a large amount, so check that you recognise it.':'Nothing unusual compared with your history.';
   const l3=dup?'If you meant to pay only once, ask them for a refund.':t.src==='default'?'The app could not sort it. Pick a category above and it will remember.':t.cat==='Transfers to People'&&t.type==='debit'?'Tag it (rent, family, a shop) so it is counted in the right place.':'No action needed.';
   return l1+'\n'+l2+'\n'+l3}
+const APPV='40';
+function showUpdateBanner(){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.innerHTML='✨ A new version is ready <button id="updGo">Reload</button>';document.body.appendChild(d);document.getElementById('updGo').onclick=()=>location.reload()}
+async function appUpdateNow(){toast('Updating…');try{const rs=await navigator.serviceWorker.getRegistrations();for(const x of rs)await x.unregister();const ks=await caches.keys();for(const k of ks)if(k!=='mm-share')await caches.delete(k)}catch(e){}location.reload()}
 function isCardAcct(a){return /\bCard\b/.test(a)}
 
 /* ---------- tax (80C / 80D) ---------- */
@@ -3071,7 +3076,7 @@ if(!lockEl&&TX.length)setTimeout(invAlert,250)}
 applyTheme();
 if(lockScreen())requestAnimationFrame(()=>setTimeout(boot,0));else boot();
 if(/[?&]share=1/.test(location.search)&&'caches' in window){(async()=>{try{const c=await caches.open('mm-share');const ks=await c.keys();const fl=[];for(const k of ks){const r=await c.match(k);const b=await r.blob();fl.push(new File([b],decodeURIComponent(k.url.split('/').pop()),{type:b.type}));await c.delete(k)}history.replaceState(null,'',location.pathname+'#overview');if(fl.length){view.showUpload=true;render();handleFiles(fl)}}catch(e){}})()}
-if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+if('serviceWorker' in navigator&&location.protocol==='https:'){let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}showUpdateBanner()});window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>{try{r.update()}catch(e){}}).catch(()=>{}))}
 </script>
 </body>
 </html>
