@@ -23,6 +23,25 @@ if(L0.cred&&navigator.credentials){window.__bio=navigator.credentials.get({publi
 :root[data-theme=light]{--bg:#edf1ee;--surface:#fff;--surface2:#f3f6f4;--ink:#12241d;--ink2:#38493f;--mut:#6f7f76;--line:#dde5e0;--acc:#0e6b4e;--accbg:#e1efe8;--pos:#0e8a5f;--neg:#c2413a;--gold:#e9a93b;--goldbg:#fbf0d9;--shadow:none;--r:20px}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1310;--surface:#121d18;--surface2:#18251f;--ink:#e7efea;--ink2:#c2d0c8;--mut:#86978e;--line:#22322a;--acc:#5ed3a5;--accbg:#173328;--pos:#5ed3a5;--neg:#ff7a6b;--gold:#f0bb55;--goldbg:#332712;--shadow:none}}
 *{box-sizing:border-box}[hidden]{display:none!important}
+#splash{position:fixed;inset:0;z-index:300;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .25s}
+#splash.out{opacity:0;pointer-events:none}
+#splash .sq{width:112px;height:112px;border-radius:30px;background:linear-gradient(135deg,#12805d,#073d2c);box-shadow:0 14px 34px rgba(7,61,44,.28);display:grid;place-items:center;animation:splIn .5s cubic-bezier(.2,.8,.2,1) both}
+#splash .sq svg{width:100%;height:100%;display:block}
+#splash .nm{font:800 25px/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.01em;color:var(--ink);text-align:center;animation:splFade .6s .15s both}
+#splash .tg{margin-top:-12px;font:600 13px/1 "Figtree",system-ui,sans-serif;color:var(--mut);text-align:center;animation:splFade .6s .3s both}
+#splash .bar{width:84px;height:4px;border-radius:4px;background:var(--line);overflow:hidden;animation:splFade .6s .3s both}
+#splash .bar i{display:block;width:40%;height:100%;border-radius:4px;background:var(--acc);animation:splBar 1.1s ease-in-out infinite}
+#splash .pinb{animation:splBob 1.3s ease-in-out infinite;transform-origin:256px 396px;transform-box:view-box}
+#splash .shd{animation:splShd 1.3s ease-in-out infinite;transform-origin:256px 402px;transform-box:view-box}
+#splash .rt{animation:splRoute 1.3s linear infinite}
+@keyframes splIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+@keyframes splFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes splBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-16px)}}
+@keyframes splShd{0%,100%{transform:scale(1);opacity:.22}50%{transform:scale(.78);opacity:.12}}
+@keyframes splRoute{to{stroke-dashoffset:-23}}
+@keyframes splBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
+
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
@@ -222,6 +241,7 @@ button.x{border:0;background:var(--surface2);color:var(--mut);border-radius:8px;
 .goal{padding:10px 0;border-bottom:1px solid var(--line)}.goal:last-child{border:0}.goal .top{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px}.goal .top small{color:var(--mut)}.goal>small{color:var(--mut);font-size:12px}
 .report .rhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}.report .rhead div{flex:1}.report .rhead small{display:block;color:var(--mut)}.report .rhead .sel{font-size:12px}
 .rlogo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#5b5bf6,#a855f7,#ec4899);color:#fff;font-weight:800;font-size:20px}.rlogo.big{width:64px;height:64px;font-size:34px;border-radius:20px;margin:0 auto 10px}
+.logo svg{width:68%;height:68%;display:block}
 .lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center}body.locked .app,body.locked .tabbar,html.locked .app,html.locked .tabbar{visibility:hidden}
 .lbox{text-align:center;width:260px}.lbox h2{font-size:18px;margin:0 0 16px}.lbox input{width:100%;box-sizing:border-box;text-align:center;font:700 26px "Figtree",system-ui,sans-serif;letter-spacing:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);margin-bottom:8px}.lerr{color:var(--neg);font-size:13px;min-height:18px;margin-bottom:8px}
 .askA{margin-top:10px}.askA p{margin:6px 0}.ask .search input{padding-left:14px}
@@ -370,9 +390,10 @@ details.hcok>summary::-webkit-details-marker{display:none}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-label="Loading Money Map"><div class="sq"><svg viewBox="0 0 512 512" aria-hidden="true"><path class="rt" d="M92 420C150 462 232 440 256 392" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 22"/><circle cx="86" cy="414" r="11" fill="#fff" fill-opacity=".55"/><ellipse class="shd" cx="256" cy="402" rx="46" ry="12" fill="#000" fill-opacity=".22"/><g class="pinb"><path d="M256 396C256 396 128 296 128 212A128 128 0 0 1 384 212C384 296 256 396 256 396Z" fill="#fff"/><circle cx="256" cy="212" r="84" fill="#0e6b4e" stroke="#e9a93b" stroke-width="7"/><text x="256" y="212" text-anchor="middle" dominant-baseline="central" font-family="DejaVu Sans,Noto Sans,Arial,sans-serif" font-weight="700" font-size="116" fill="#f3b94a">₹</text></g></svg></div><div class="nm">Money Map</div><div class="tg">Where your money goes</div><div class="bar"><i></i></div></div>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="logo">₹</div>Money Map</div>
+    <div class="brand"><div class="logo"><svg viewBox="96 70 320 350" aria-hidden="true"><path d="M256 396C256 396 128 296 128 212A128 128 0 0 1 384 212C384 296 256 396 256 396Z" fill="#fff"/><circle cx="256" cy="212" r="84" fill="#0e6b4e" stroke="#e9a93b" stroke-width="7"/><text x="256" y="212" text-anchor="middle" dominant-baseline="central" font-family="DejaVu Sans,Noto Sans,Arial,sans-serif" font-weight="700" font-size="116" fill="#f3b94a">₹</text></svg></div>Money Map</div>
     <button class="nav" data-v="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Overview</button>
     <button class="nav" data-v="categories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>Categories</button>
     <button class="nav" data-v="transactions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Transactions</button>
@@ -385,7 +406,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
 
   <div class="main">
     <header class="appbar">
-      <div class="brand"><div class="logo">₹</div><span class="bt">Money Map</span></div>
+      <div class="brand"><div class="logo"><svg viewBox="96 70 320 350" aria-hidden="true"><path d="M256 396C256 396 128 296 128 212A128 128 0 0 1 384 212C384 296 256 396 256 396Z" fill="#fff"/><circle cx="256" cy="212" r="84" fill="#0e6b4e" stroke="#e9a93b" stroke-width="7"/><text x="256" y="212" text-anchor="middle" dominant-baseline="central" font-family="DejaVu Sans,Noto Sans,Arial,sans-serif" font-weight="700" font-size="116" fill="#f3b94a">₹</text></svg></div><span class="bt">Money Map</span></div>
       <h1 id="vtitle">Overview</h1>
       <select class="sel" id="month" aria-label="Period" hidden></select>
       <button class="ibtn" id="addBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Add statement</span></button>
@@ -396,7 +417,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
     <div class="chips" id="acctbar" style="margin:0 0 12px" hidden></div>
     <section class="upload card" id="uploadCard">
       <div class="welcome" id="welcome">
-        <div class="logo" style="width:56px;height:56px;border-radius:18px;font-size:26px;margin:0 auto">₹</div>
+        <div class="logo" style="width:56px;height:56px;border-radius:18px;margin:0 auto"><svg viewBox="96 70 320 350" aria-hidden="true"><path d="M256 396C256 396 128 296 128 212A128 128 0 0 1 384 212C384 296 256 396 256 396Z" fill="#fff"/><circle cx="256" cy="212" r="84" fill="#0e6b4e" stroke="#e9a93b" stroke-width="7"/><text x="256" y="212" text-anchor="middle" dominant-baseline="central" font-family="DejaVu Sans,Noto Sans,Arial,sans-serif" font-weight="700" font-size="116" fill="#f3b94a">₹</text></svg></div>
         <h2>See where your money goes</h2>
         <p>Upload a bank statement and get a clear breakdown in seconds.</p>
         <div class="pv" aria-hidden="true"><div class="pvk">Example · spent this month</div><div class="pvb">₹48,250</div><div class="pvr"><span>Invested <b>₹52,000</b></span><span>Extras left <b>₹6,800</b></span></div><div class="pvbar"><i style="width:72%"></i></div></div>
@@ -2850,12 +2871,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 importDepHash();
 if(!load('mm.mig.rent1')){const k='debit:'+mkeyOf(merchantOf('UPI/P2A/630650976034/Nujhat Pravin /UPI/State'));if(!userRules[k]){userRules[k]='Rent & Housing';save('mm.rules.v1',userRules)}
   PLAN.forEach(x=>{if(/^rent$/i.test(x.n)&&!/nujhat/i.test(x.w||''))x.w=((x.w||'')+',nujhat').replace(/^,/,'');if(/^home$/i.test(x.n)&&!x.c&&!x.w){x.n='Parents (home)';x.c='Parents & Family'}});save('mm.plan.v1',PLAN);save('mm.mig.rent1',1)}
+function hideSplash(){const e=document.getElementById('splash');if(!e)return;e.classList.add('out');setTimeout(()=>e.remove(),300)}
+setTimeout(hideSplash,8000);
 function boot(){
 if(view.keep){const n=restore();if(n)setTimeout(()=>toast('Welcome back — '+n+' transactions loaded from this device'),400)}
 setTimeout(autoSync,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
 applyTheme();
 render();
-booted=true;bootQ.splice(0).forEach(f=>f());
+booted=true;bootQ.splice(0).forEach(f=>f());requestAnimationFrame(hideSplash);
 if(!lockEl&&TX.length)setTimeout(invAlert,250)}
 applyTheme();
 if(lockScreen())requestAnimationFrame(()=>setTimeout(boot,0));else boot();
