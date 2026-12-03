@@ -366,6 +366,7 @@ details.hcok>summary::-webkit-details-marker{display:none}
  .view>.hero,.view>.g2,.view>.g3,.view>details,.view>.aibar,.view>.sect,.view>#billcal,.view>#taxYearCard,.view>#yoycard,.view>#covcard{grid-column:1/-1}
  details.omore>.view{grid-template-columns:1fr 1fr}details.omore>.view>.aibar,details.omore>.view>.g2{grid-column:1/-1}
 }
+.cover .app,.cover .tabbar,.cover #toast{visibility:hidden}.lock .link{color:var(--acc);font-weight:600}.lock .lerr{min-height:20px;font-size:13px;margin:6px 0}
 </style>
 </head>
 <body>
@@ -2426,23 +2427,52 @@ function paydayCard(){const S=salaryDates();if(S.length<2)return '';const rows=[
    '<p class="sub" style="margin:0 2px">'+(avgWk>avgRest*1.5?'You spend <b>'+(avgWk/avgRest).toFixed(1)+'×</b> faster in the week after salary (rent, EMIs and SIPs count too). Automating savings on payday keeps it from being spent.':'Your spending is fairly even across the month. 👍')+'</p></div>'}
 
 /* ---------- app lock ---------- */
-async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mm:'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function lockScreen(){const L=load('mm.lock');if(!L)return;
-  const d=document.createElement('div');d.className='lock';d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off"><div class="lerr" id="pinErr"></div>'+(L.cred?'<button class="ibtn soft" id="bioBtn">👆 Use fingerprint</button>':'')+'</div>';document.body.appendChild(d);document.body.classList.add('locked');
-  const ok=()=>{d.remove();document.body.classList.remove('locked');setTimeout(invAlert,200)};
-  const pin=$('#pinIn');setTimeout(()=>pin.focus(),50);pin.oninput=async()=>{if(pin.value.length>=4&&await sha(pin.value)===L.h)ok();else if(pin.value.length>=L.n)$('#pinErr').textContent='Wrong PIN'};
-  const bio=async()=>{try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){$('#pinErr').textContent='Fingerprint not recognised. Use your PIN.'}};
-  if(L.cred){$('#bioBtn').onclick=bio;bio()}
+async function sha(s,salt){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mm:'+(salt||'')+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const pinOk=async(L,p)=>(await sha(p,L.s))===L.h;
+const rndS=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+let lockEl=null,hiddenAt=0;
+function lockScreen(){const L=load('mm.lock');if(!L||lockEl)return !!lockEl;
+  const d=lockEl=document.createElement('div');d.className='lock';d.setAttribute('role','dialog');d.setAttribute('aria-label','Money Map is locked');
+  d.innerHTML='<div class="lbox"><span class="rlogo big">₹</span><h2>Money Map is locked</h2><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN" autocomplete="off" aria-label="PIN"><div class="lerr" id="pinErr" role="alert"></div>'+(L.cred?'<button class="ibtn soft" id="bioBtn">👆 Use fingerprint</button>':'')+'<button class="link" id="forgot" style="margin-top:12px">Forgot PIN?</button></div>';
+  document.body.appendChild(d);document.body.classList.add('locked');
+  const ok=()=>{d.remove();lockEl=null;document.body.classList.remove('locked');save('mm.lockFail',null);setTimeout(invAlert,200)};
+  const err=$('#pinErr'),pin=$('#pinIn');let busy=false;
+  const wait=()=>{const f=load('mm.lockFail')||{n:0,t:0};const w=f.until-Date.now();return w>0?Math.ceil(w/1000):0};
+  const tick=()=>{const w=wait();if(w){pin.disabled=true;err.textContent='Too many tries. Wait '+w+'s.';setTimeout(tick,1000)}else{pin.disabled=false;if(/Wait/.test(err.textContent))err.textContent='';pin.focus()}};
+  const check=async()=>{if(busy||wait())return;busy=true;const v=pin.value;
+    if(await pinOk(L,v)){busy=false;ok();return}
+    const f=load('mm.lockFail')||{n:0};f.n=(f.n||0)+1;if(f.n>=5){f.until=Date.now()+Math.min(300,30*Math.pow(2,Math.floor(f.n/5)-1))*1000}save('mm.lockFail',f);
+    pin.value='';err.textContent=f.until&&f.until>Date.now()?'':'Wrong PIN';busy=false;tick()};
+  pin.oninput=()=>{if(pin.value.length>=L.n)check()};pin.onkeydown=e=>{if(e.key==='Enter'&&pin.value.length>=4)check()};
+  const bio=async()=>{if(!L.cred)return;try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(L.cred),c=>c.charCodeAt(0))}],userVerification:'required',timeout:60000}});ok()}catch(e){err.textContent='Fingerprint not recognised. Use your PIN.'}};
+  if(L.cred)$('#bioBtn').onclick=bio;
+  $('#forgot').onclick=()=>{err.innerHTML=(L.cred?'Use your fingerprint to unlock, then set a new PIN in Settings. ':'')+'If you can\'t unlock, clear this app\'s data in your phone settings or reinstall it. Your data on this phone will be erased, so restore from a backup file.'};
+  setTimeout(()=>{tick();if(!wait()){pin.focus();if(L.cred)bio()}},60);
   return true}
+/* hide data in the app switcher, and lock again after 1 minute away */
+document.addEventListener('visibilitychange',()=>{const L=load('mm.lock');if(!L)return;
+  if(document.hidden){hiddenAt=Date.now();document.body.classList.add('cover')}
+  else{document.body.classList.remove('cover');if(hiddenAt&&Date.now()-hiddenAt>60000)lockScreen();hiddenAt=0}});
 function openLock(){const L=load('mm.lock');
-  openSheet('<div class="dhead"><h2>App lock</h2><div class="sub">Ask for a PIN every time Money Map opens. The PIN never leaves this phone.</div></div>'+
-   (L?'<p class="sub">Lock is ON'+(L.cred?' with fingerprint':'')+'.</p><div class="more" style="display:flex;gap:8px;justify-content:center"><button class="ibtn ghost" id="lkOff">Turn off lock</button></div>':
-   '<div class="lab">New PIN (4–8 digits)</div><input class="inp fld" id="lk1" type="password" inputmode="numeric" maxlength="8"><div class="lab">Repeat PIN</div><input class="inp fld" id="lk2" type="password" inputmode="numeric" maxlength="8">'+
-   '<label class="setrow" style="border:0"><div>Also unlock with fingerprint<small>Uses your phone\'s fingerprint or face unlock.</small></div><input type="checkbox" id="lkBio"></label><div class="more"><button class="ibtn" id="lkOn">Turn on lock</button></div>'));
-  if(L){$('#lkOff').onclick=()=>{localStorage.removeItem('mm.lock');closeSheet();render();toast('App lock turned off.')};return}
-  $('#lkOn').onclick=async()=>{const a=$('#lk1').value,b=$('#lk2').value;if(!/^\d{4,8}$/.test(a)){toast('PIN must be 4–8 digits.');return}if(a!==b){toast('PINs don\'t match.');return}
-    const rec={h:await sha(a),n:a.length};
-    if($('#lkBio').checked){try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Money Map'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'me',displayName:'Me'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},timeout:60000}});rec.cred=btoa(String.fromCharCode(...new Uint8Array(c.rawId)))}catch(e){toast('Fingerprint not available here. PIN lock is on.')}}
+  const mk=async(cur)=>{try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Money Map'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:'me',displayName:'Me'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},timeout:60000}});return btoa(String.fromCharCode(...new Uint8Array(c.rawId)))}catch(e){return null}};
+  const pinForm=(t)=>'<div class="lab">'+t+' (4–8 digits)</div><input class="inp fld" id="lk1" type="password" inputmode="numeric" maxlength="8"><div class="lab">Repeat PIN</div><input class="inp fld" id="lk2" type="password" inputmode="numeric" maxlength="8">';
+  const readPin=()=>{const a=$('#lk1').value,b=$('#lk2').value;if(!/^\d{4,8}$/.test(a)){toast('PIN must be 4–8 digits.');return null}if(a!==b){toast('PINs don\'t match.');return null}return a};
+  openSheet('<div class="dhead"><h2>App lock</h2><div class="sub">Money Map asks for your PIN or fingerprint when it opens, and again if you leave it for over a minute. It stays on this phone.</div></div>'+
+   (L?'<p class="sub">Lock is <b>on</b>'+(L.cred?' with fingerprint':', PIN only')+'.</p>'+
+     '<div class="more" style="display:flex;gap:8px;flex-wrap:wrap"><button class="ibtn soft" id="lkBioT">'+(L.cred?'Remove fingerprint':'Add fingerprint')+'</button><button class="ibtn soft" id="lkChg">Change PIN</button><button class="ibtn ghost" id="lkOff">Turn off lock</button></div><div id="lkForm"></div>'+
+     '<p class="sub" style="font-size:12.5px;margin-top:12px">This keeps people who pick up your phone out of the app. Your data is not encrypted on the phone, so it is not a replacement for your phone\'s own screen lock.</p>':
+     pinForm('New PIN')+'<label class="setrow" style="border:0"><div>Also unlock with fingerprint<small>Uses your phone\'s fingerprint or face unlock.</small></div><input type="checkbox" id="lkBio" checked></label><div class="more"><button class="ibtn" id="lkOn">Turn on lock</button></div>'));
+  const verify=(then)=>{$('#lkForm').innerHTML='<div class="lab">Current PIN</div><input class="inp fld" id="lkCur" type="password" inputmode="numeric" maxlength="8"><div class="more"><button class="ibtn" id="lkGo">Continue</button></div>';
+    $('#lkGo').onclick=async()=>{if(await pinOk(L,$('#lkCur').value))then();else toast('Wrong PIN.')}};
+  if(L){
+    $('#lkOff').onclick=()=>verify(()=>{localStorage.removeItem('mm.lock');closeSheet();render();toast('App lock turned off.')});
+    $('#lkBioT').onclick=async()=>{if(L.cred){verify(()=>{delete L.cred;save('mm.lock',L);closeSheet();render();toast('Fingerprint removed. PIN still on.')})}
+      else{const c=await mk();if(!c){toast('Fingerprint is not available here.');return}L.cred=c;save('mm.lock',L);closeSheet();render();toast('Fingerprint added.')}};
+    $('#lkChg').onclick=()=>verify(()=>{$('#lkForm').innerHTML=pinForm('New PIN')+'<div class="more"><button class="ibtn" id="lkSet">Save PIN</button></div>';
+      $('#lkSet').onclick=async()=>{const p=readPin();if(!p)return;const s2=rndS();L.s=s2;L.h=await sha(p,s2);L.n=p.length;save('mm.lock',L);closeSheet();toast('PIN changed.')}});
+    return}
+  $('#lkOn').onclick=async()=>{const p=readPin();if(!p)return;const s2=rndS();const rec={s:s2,h:await sha(p,s2),n:p.length};
+    if($('#lkBio').checked){const c=await mk();if(c)rec.cred=c;else toast('Fingerprint not available here. PIN lock is on.')}
     save('mm.lock',rec);closeSheet();render();toast('App lock is on.')}}
 function applyTheme(){const t=load('mm.theme')||'auto';if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);const m=document.querySelector('meta[name=theme-color]');if(m)m.content=(t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches))?'#0b1310':'#edf1ee'}
 
